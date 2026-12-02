@@ -246,7 +246,7 @@ function initMap(img) {
     style: {
       version: 8,
       sources: {
-        sat: { type: 'raster', tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'], tileSize: 256, maxzoom: 19, attribution: 'Imagery © Esri, Maxar, Earthstar Geographics' },
+        sat: { type: 'raster', tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'], tileSize: 256, maxzoom: 17, attribution: 'Imagery © Esri, Maxar, Earthstar Geographics' },
         site: { type: 'image', url: img, coordinates: m.overlay },
         acc: { type: 'geojson', data: fc([]) }, route: { type: 'geojson', data: fc([]) }, near: { type: 'geojson', data: fc([]) }
       },
@@ -262,7 +262,7 @@ function initMap(img) {
       ]
     },
     bounds: [[m.overlay[0][0], m.overlay[2][1]], [m.overlay[1][0], m.overlay[0][1]]],
-    fitBoundsOptions: { padding: 20 }, maxBounds: b, minZoom: 10, maxZoom: 18.5,
+    fitBoundsOptions: { padding: 20 }, maxBounds: b, minZoom: 10, maxZoom: SAT_MAXZ,
     pitchWithRotate: false, touchPitch: false, dragRotate: true
   });
   map.touchZoomRotate.enableRotation();
@@ -276,15 +276,19 @@ function initMap(img) {
   cvs.addEventListener('touchstart', ev => { if (ev.touches.length !== 1) return clearTimeout(lp); const t = ev.touches[0], r = cvs.getBoundingClientRect(), x = t.clientX - r.left, y = t.clientY - r.top; lp = setTimeout(() => dropPin(map.unproject([x, y])), 650); }, { passive: true });
   ['touchmove', 'touchend', 'touchcancel'].forEach(n => cvs.addEventListener(n, () => clearTimeout(lp), { passive: true }));
   map.on('contextmenu', e => dropPin(e.lngLat));
-  map.on('load', () => { ready = true; setLayer(LS.get('layer', 'site')); drawMe(); renderNear(); if (navTarget) updateNav(true); });
+  map.on('error', e => { if (e && e.sourceId === 'sat') satFailed(); });
+  map.on('load', () => { ready = true; setLayer(LS.get('layer', 'auto')); drawMe(); renderNear(); if (navTarget) updateNav(true); });
   window.__map = map;
 }
 const fc = f => ({ type: 'FeatureCollection', features: f });
 const src = id => (ready && map && map.getSource(id)) || { setData() {} };
+let satFails = 0, satDown = false;
+function effLayer() { const l = LS.get('layer', 'auto'); if (l !== 'auto') return l; return (navigator.onLine && !satDown) ? 'sat' : 'site'; }
+const SITE_MAXZ = 15.5, SAT_MAXZ = 18.5;
 function zoomClass() {
   const z = map.getZoom(), el = map.getContainer();
   el.classList.toggle('z-lo', z < 12.6);
-  el.classList.toggle('lbl-off', !(LS.get('layer', 'site') !== 'site' && LS.get('tLbl', true) && z >= 13));
+  el.classList.toggle('lbl-off', !(effLayer() !== 'site' && LS.get('tLbl', true) && z >= 13));
 }
 
 /* ---------- markers ---------- */
@@ -312,17 +316,23 @@ function applyToggles() {
 /* ---------- layers ---------- */
 function setLayer(l) {
   LS.set('layer', l);
-  if (!ready) return;
-  const sat = l !== 'site', site = l !== 'sat';
-  map.setLayoutProperty('sat', 'visibility', sat ? 'visible' : 'none');
-  map.setLayoutProperty('site', 'visibility', site ? 'visible' : 'none');
-  map.setPaintProperty('site', 'raster-opacity', l === 'both' ? LS.get('blend', 60) / 100 : 1);
   document.querySelectorAll('#laySeg button').forEach(b => b.classList.toggle('on', b.dataset.l === l));
   $('blendRow').classList.toggle('hide', l !== 'both');
-  if (sat && !navigator.onLine) toast('No signal: satellite needs a connection. Site map still works.');
+  if (!ready) return;
+  const e = effLayer(), sat = e !== 'site', site = e !== 'sat';
+  map.setLayoutProperty('sat', 'visibility', sat ? 'visible' : 'none');
+  map.setLayoutProperty('site', 'visibility', site ? 'visible' : 'none');
+  map.setPaintProperty('site', 'raster-opacity', e === 'both' ? LS.get('blend', 60) / 100 : 1);
+  const mz = sat ? SAT_MAXZ : SITE_MAXZ; map.setMaxZoom(mz); if (map.getZoom() > mz) map.easeTo({ zoom: mz });
+  if (l === 'sat' && !navigator.onLine) toast('No signal: satellite needs a connection. Site map still works.');
   zoomClass();
 }
-
+function satFailed() {
+  satFails++; clearTimeout(satFailed.t); satFailed.t = setTimeout(() => { satFails = 0; }, 15000);
+  if (satFails >= 4 && !satDown) { satDown = true; if (LS.get('layer', 'auto') === 'auto') { setLayer('auto'); toast('No satellite signal, switched to the site map'); } }
+}
+window.addEventListener('online', () => { satDown = false; satFails = 0; if (ready && LS.get('layer', 'auto') === 'auto') setLayer('auto'); });
+window.addEventListener('offline', () => { if (ready && LS.get('layer', 'auto') === 'auto') setLayer('auto'); });
 /* ---------- GPS ---------- */
 let gpsWatch = null, lastFixT = 0;
 function startGPS() {
@@ -420,12 +430,12 @@ function followCam(jump) {
   if (!me) return;
   if (follow === 'nav') {
     const b = heading != null ? heading : (me.course != null ? me.course : navBrg);
-    const nz = LS.get('layer', 'site') === 'site' ? 15 : 16;
+    const nz = effLayer() === 'site' ? 14.5 : 16.5;
     map.easeTo({ center: [me.mlng, me.mlat], zoom: jump ? nz : Math.max(map.getZoom(), nz - 1), bearing: b != null ? b : map.getBearing(), padding: { top: Math.round(innerHeight * 0.45), bottom: 30, left: 0, right: 0 }, duration: jump ? 900 : 700 });
     return;
   }
   const o = { center: [me.mlng, me.mlat], duration: jump ? 600 : 400, padding: { bottom: sheetH() * 0.6, top: 60 } };
-  if (jump && map.getZoom() < 13.5) o.zoom = 14;
+  if (jump && map.getZoom() < 13.5) o.zoom = effLayer() === 'site' ? 14 : 15.5;
   if (follow === 'heading' && heading != null) o.bearing = heading;
   map.easeTo(o);
 }
@@ -626,7 +636,7 @@ $('cmpb').onclick = () => { if (follow === 'heading' || follow === 'nav') setFol
 $('layb').onclick = () => {
   $('speed').value = LS.get('speed', 30); $('theme').value = LS.get('theme', 'auto'); $('blend').value = LS.get('blend', 60);
   ['tEaa', 'tMp', 'tLbl', 'tSaved'].forEach(k => $(k).checked = LS.get(k, true));
-  setLayer(LS.get('layer', 'site')); updDbg(); $('layers').classList.remove('hide');
+  setLayer(LS.get('layer', 'auto')); updDbg(); $('layers').classList.remove('hide');
 };
 $('layX').onclick = () => $('layers').classList.add('hide');
 $('layers').onclick = e => { if (e.target.id === 'layers') $('layers').classList.add('hide'); };

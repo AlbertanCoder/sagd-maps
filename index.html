@@ -165,9 +165,9 @@ input[type=range]{width:100%;height:40px}
 
 <div id="layers" class="ov hide"><div class="box">
   <h2>Map</h2>
-  <div class="seg" id="laySeg"><button data-l="site">Site map</button><button data-l="sat">Satellite</button><button data-l="both">Both</button></div>
+  <div class="seg" id="laySeg"><button data-l="auto">Auto</button><button data-l="sat">Satellite</button><button data-l="site">Site map</button><button data-l="both">Both</button></div>
   <div id="blendRow"><div style="display:flex;justify-content:space-between;font-size:14px;color:var(--sub)"><span>Satellite</span><span>Site map</span></div><input type="range" id="blend" min="0" max="100" value="60"></div>
-  <p id="satNote" style="font-size:13px;color:var(--sub)">Satellite needs cell signal or wifi. The site map works offline.</p>
+  <p id="satNote" style="font-size:13px;color:var(--sub)">Auto: sharp satellite when you have signal, the site map when you don't. The site map is a phone photo, so it gets blurry when zoomed in.</p>
   <div class="tog"><span>Assembly areas</span><input type="checkbox" id="tEaa" checked></div>
   <div class="tog"><span>Muster points</span><input type="checkbox" id="tMp" checked></div>
   <div class="tog"><span>Pad labels on satellite</span><input type="checkbox" id="tLbl" checked></div>

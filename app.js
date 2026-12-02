@@ -168,9 +168,9 @@ function partial(e, s, pt, toB) {
   else for (let i = s; i >= 0; i--) out.push(e.ll[i]);
   return out;
 }
-function routeGeom(D, tsn, r, userLL, targetLL) {
+function routeGeom(D, tsn, r, userLL, targetLL, withNodes) {
   const { E } = RG, sn = D.sn, se = E[sn.ei], te = E[tsn.ei];
-  let line;
+  let line; const nodes = [];
   if (r.same) {
     const a = sn.along <= tsn.along;
     line = [UNP(sn.pt[0], sn.pt[1])];
@@ -179,16 +179,33 @@ function routeGeom(D, tsn, r, userLL, targetLL) {
     line.push(...(a ? mid : mid.reverse())); line.push(UNP(tsn.pt[0], tsn.pt[1]));
   } else {
     const chain = []; let n = r.node;
-    while (D.prev[n] >= 0) { const e = E[D.prev[n]], from = e.a === n ? e.b : e.a; chain.push(e.a === from ? e.ll : [...e.ll].reverse()); n = from; }
-    const startPart = partial(se, sn.s, sn.pt, n === se.b);
-    line = [...startPart];
-    for (let i = chain.length - 1; i >= 0; i--) line.push(...chain[i].slice(1));
+    while (D.prev[n] >= 0) { const e = E[D.prev[n]], from = e.a === n ? e.b : e.a; chain.push([e.a === from ? e.ll : [...e.ll].reverse(), n]); n = from; }
+    line = [...partial(se, sn.s, sn.pt, n === se.b)];
+    nodes.push([line.length - 1, n]);
+    for (let i = chain.length - 1; i >= 0; i--) { line.push(...chain[i][0].slice(1)); nodes.push([line.length - 1, chain[i][1]]); }
     const endPart = partial(te, tsn.s, tsn.pt, r.node === te.b).reverse();
     line.push(...endPart.slice(1));
   }
-  return [userLL, ...line, targetLL].map(p => [p[1], p[0]]);
+  const coords = [userLL, ...line, targetLL].map(p => [p[1], p[0]]);
+  if (!withNodes) return coords;
+  return { coords, nodes: nodes.map(([i, n]) => [i + 1, n]) };
 }
-
+/* next turn along a route: first junction ahead where the road bends 35°+ */
+function nextTurn(coords, nodes) {
+  const xy = coords.map(c => P(c[1], c[0])), cum = [0];
+  for (let i = 1; i < xy.length; i++) cum.push(cum[i - 1] + dist(xy[i - 1], xy[i]));
+  const at = d => { let i = 1; while (i < cum.length - 1 && cum[i] < d) i++; const s = cum[i] - cum[i - 1] || 1, k = Math.max(0, Math.min(1, (d - cum[i - 1]) / s)); return [xy[i - 1][0] + (xy[i][0] - xy[i - 1][0]) * k, xy[i - 1][1] + (xy[i][1] - xy[i - 1][1]) * k]; };
+  const brg = (p, q) => (Math.atan2(q[0] - p[0], q[1] - p[1]) * 180 / Math.PI + 360) % 360;
+  const total = cum[cum.length - 1];
+  for (const [idx, n] of nodes) {
+    if (RG.adj[n].length < 3) continue;
+    const d = cum[idx]; if (d < 15 || d > total - 25) continue;
+    const bIn = brg(at(Math.max(0, d - 30)), xy[idx]), bOut = brg(xy[idx], at(Math.min(total, d + 30)));
+    let delta = ((bOut - bIn + 540) % 360) - 180;
+    if (Math.abs(delta) >= 35) return { d, delta, total, startBrg: brg(xy[0], at(Math.min(total, 40))) };
+  }
+  return { d: null, total, startBrg: brg(xy[0], at(Math.min(total, 40))) };
+}
 /* ---------- state ---------- */
 let ready = false, D0, map, pts = [], me = null, meMarker, heading = null, follow = 'off', sel = null, navTarget = null, lastD = null, wake = null;
 let saved = LS.get('saved', []), assigned = LS.get('assigned', null), offset = LS.get('offset', [0, 0]);
@@ -252,7 +269,7 @@ function initMap(img) {
   makeMarkers();
   map.on('zoom', zoomClass); zoomClass();
   map.on('rotate', () => { const br = map.getBearing(); $('cmpb').classList.toggle('hide', Math.abs(br) < 1 && follow !== 'heading'); $('cmpi').style.transform = `rotate(${-br}deg)`; rotateCone(); });
-  map.on('dragstart', e => { if (e.originalEvent && follow !== 'off') setFollow('off'); });
+  map.on('dragstart', e => { if (!e.originalEvent) return; updateNav.touched = true; if (follow !== 'off') setFollow('off'); });
   map.on('click', e => { if (aligning) return alignTap(e.lngLat); if (!e.originalEvent || e.originalEvent.target.closest('.maplibregl-marker')) return; closeCard(); });
   // long-press to drop a pin
   let lp = null; const cvs = map.getCanvasContainer();
@@ -352,7 +369,7 @@ function startCompass() {
       if (h == null) return;
       h = (h + (screen.orientation ? screen.orientation.angle || 0 : (window.orientation || 0)) + 360) % 360;
       headingFromCourse = false; heading = h; rotateCone();
-      if (follow === 'heading') { const now = Date.now(); if (now - (startCompass.t || 0) > 250) { startCompass.t = now; map.easeTo({ bearing: h, duration: 240 }); } }
+      if (follow === 'heading' || follow === 'nav') { const now = Date.now(); if (now - (startCompass.t || 0) > 250) { startCompass.t = now; map.easeTo({ bearing: h, duration: 240 }); } }
     }, true);
   };
   if (window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === 'function') {
@@ -365,6 +382,14 @@ function circlePoly(lat, lng, r) {
   for (let i = 0; i <= 48; i++) { const a = i / 48 * 2 * Math.PI, q = UNP(c[0] + r * Math.cos(a), c[1] + r * Math.sin(a)); ring.push([q[1], q[0]]); }
   return { type: 'Feature', geometry: { type: 'Polygon', coordinates: [ring] }, properties: {} };
 }
+function moveDot(lng, lat) {
+  cancelAnimationFrame(moveDot.raf);
+  const from = meMarker.getLngLat();
+  if (dist(P(from.lat, from.lng), P(lat, lng)) > 400) { meMarker.setLngLat([lng, lat]); return; }
+  const t0 = performance.now();
+  const step = t => { const k = Math.min(1, (t - t0) / 800), e = k * (2 - k); meMarker.setLngLat([from.lng + (lng - from.lng) * e, from.lat + (lat - from.lat) * e]); if (k < 1) moveDot.raf = requestAnimationFrame(step); };
+  moveDot.raf = requestAnimationFrame(step);
+}
 function rotateCone() {
   if (!meMarker || !map) return;
   const cone = meMarker.getElement().querySelector('.cone');
@@ -375,10 +400,10 @@ function drawMe(withAcc) {
   if (!me || !map) return;
   if (!meMarker) {
     const el = document.createElement('div'); el.id = 'me';
-    el.innerHTML = '<svg class="cone" viewBox="0 0 80 80"><defs><radialGradient id="cg" cx="50%" cy="50%" r="50%"><stop offset="20%" stop-color="#1a73e8" stop-opacity=".55"/><stop offset="100%" stop-color="#1a73e8" stop-opacity="0"/></radialGradient></defs><path d="M40 40 L22 4 A40 40 0 0 1 58 4 Z" fill="url(#cg)"/></svg><div class="dot"></div>';
+    el.innerHTML = '<div class="pulse"></div><svg class="cone" viewBox="0 0 80 80"><defs><radialGradient id="cg" cx="50%" cy="50%" r="50%"><stop offset="20%" stop-color="#1a73e8" stop-opacity=".55"/><stop offset="100%" stop-color="#1a73e8" stop-opacity="0"/></radialGradient></defs><path d="M40 40 L22 4 A40 40 0 0 1 58 4 Z" fill="url(#cg)"/></svg><div class="dot"></div>';
     meMarker = new maplibregl.Marker({ element: el, anchor: 'center' }).setLngLat([me.mlng, me.mlat]).addTo(map);
   }
-  meMarker.setLngLat([me.mlng, me.mlat]);
+  moveDot(me.mlng, me.mlat);
   const cone = meMarker.getElement().querySelector('.cone');
   cone.style.display = heading == null ? 'none' : '';
   if (heading != null) cone.style.transform = `rotate(${heading - map.getBearing()}deg)`;
@@ -388,11 +413,17 @@ function drawMe(withAcc) {
 function setFollow(f) {
   follow = f; $('locb').classList.toggle('on', f !== 'off');
   if (f === 'off' && Math.abs(map.getBearing()) < 1) $('cmpb').classList.add('hide');
-  if (f === 'heading') $('cmpb').classList.remove('hide');
+  if (f === 'heading' || f === 'nav') $('cmpb').classList.remove('hide');
   if (f !== 'off') followCam(true);
 }
 function followCam(jump) {
   if (!me) return;
+  if (follow === 'nav') {
+    const b = heading != null ? heading : (me.course != null ? me.course : navBrg);
+    const nz = LS.get('layer', 'site') === 'site' ? 15 : 16;
+    map.easeTo({ center: [me.mlng, me.mlat], zoom: jump ? nz : Math.max(map.getZoom(), nz - 1), bearing: b != null ? b : map.getBearing(), padding: { top: Math.round(innerHeight * 0.45), bottom: 30, left: 0, right: 0 }, duration: jump ? 900 : 700 });
+    return;
+  }
   const o = { center: [me.mlng, me.mlat], duration: jump ? 600 : 400, padding: { bottom: sheetH() * 0.6, top: 60 } };
   if (jump && map.getZoom() < 13.5) o.zoom = 14;
   if (follow === 'heading' && heading != null) o.bearing = heading;
@@ -506,26 +537,43 @@ function persistSaved() { LS.set('saved', pts.filter(p => p.type === 'saved').ma
 async function startNav(p) {
   if (!me) { toast('Turn on location first'); startGPS(); return; }
   navTarget = p; $('nav').classList.remove('hide'); $('banner').classList.add('hide'); $('top').classList.add('hide'); $('results').classList.add('hide');
-  closeCard(); setFollow('follow');
+  closeCard(); $('sheet').classList.add('hide'); sizeSheet(); setFollow('off');
   try { if ('wakeLock' in navigator) wake = await navigator.wakeLock.request('screen'); } catch (e) { wake = null; }
   updateNav(true);
 }
+let navBrg = null;
+const TURN_PATHS = { left: 'M10 4l-7 7 7 7v-4h5a3 3 0 0 1 3 3v4h3v-4a6 6 0 0 0-6-6h-5V4z', right: 'M14 4l7 7-7 7v-4H9a3 3 0 0 0-3 3v4H3v-4a6 6 0 0 1 6-6h5V4z', straight: 'M12 3l6 7h-4v11h-4V10H6z', uturn: 'M7 21V9a5 5 0 0 1 10 0v4h3l-4.5 5L11 13h3V9a2 2 0 0 0-4 0v12z', arrive: 'M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z' };
 function updateNav(fit) {
   const p = navTarget; if (!p || !me) return;
   const i = roadInfo(p);
-  let coords;
-  if (i.r) coords = routeGeom(lastD, p.sn, i.r, [me.mlat, me.mlng], [p.lat, p.lng]);
+  let coords, nodes = [];
+  if (i.r) { const g = routeGeom(lastD, p.sn, i.r, [me.mlat, me.mlng], [p.lat, p.lng], true); coords = g.coords; nodes = g.nodes; }
   else coords = [[me.mlng, me.mlat], [p.lng, p.lat]];
   src('route').setData(fc([{ type: 'Feature', geometry: { type: 'LineString', coordinates: coords }, properties: {} }]));
   window.__route = coords;
   src('near').setData(fc([]));
-  const d = i.road ?? i.straight;
-  if (d < 40) { $('navd').textContent = 'You have arrived'; $('navs').textContent = p.name; }
-  else { $('navd').textContent = `${fmtD(d)} · ${fmtT(d)}`; $('navs').textContent = `To ${p.name}${i.road == null ? ' (straight line, no road found)' : ''} · follow the blue line`; }
-  if (fit) { const bb = coords.reduce((b, c) => [[Math.min(b[0][0], c[0]), Math.min(b[0][1], c[1])], [Math.max(b[1][0], c[0]), Math.max(b[1][1], c[1])]], [[180, 90], [-180, -90]]); setFollow('off'); map.fitBounds(bb, { padding: { top: 140, bottom: 80, left: 40, right: 40 }, maxZoom: 16, duration: 600 }); }
+  const d = i.road ?? i.straight, t = nextTurn(coords, nodes);
+  navBrg = t.startBrg;
+  let icon = 'straight', big, small = `${fmtD(d)} · ${fmtT(d)} to ${p.name}${i.road == null ? ' (straight line, no road found)' : ''}`;
+  if (d < 40) { icon = 'arrive'; big = 'You have arrived'; small = p.name; }
+  else if (t.d != null) {
+    const a = Math.abs(t.delta), side = t.delta > 0 ? 'right' : 'left';
+    icon = a > 135 ? 'uturn' : side;
+    const word = a > 135 ? 'Make a U-turn' : (a < 60 ? 'Keep ' + side : 'Turn ' + side);
+    big = t.d < 30 ? word + ' now' : `${word} in ${fmtD(t.d)}`;
+  } else big = `Continue ${fmtD(d)}`;
+  $('navd').textContent = big; $('navs').textContent = small; $('navArrP').setAttribute('d', TURN_PATHS[icon]);
+  if (fit) {
+    const bb = coords.reduce((b, c) => [[Math.min(b[0][0], c[0]), Math.min(b[0][1], c[1])], [Math.max(b[1][0], c[0]), Math.max(b[1][1], c[1])]], [[180, 90], [-180, -90]]);
+    map.fitBounds(bb, { padding: { top: 150, bottom: 60, left: 40, right: 40 }, maxZoom: 16, bearing: 0, duration: 600 });
+    clearTimeout(updateNav.t); updateNav.t = setTimeout(() => { if (navTarget && follow === 'off' && !updateNav.touched) setFollow('nav'); }, 2500);
+    updateNav.touched = false;
+  }
 }
 function endNav() {
-  navTarget = null; $('nav').classList.add('hide'); $('top').classList.remove('hide'); banner(bannerMsg);
+  navTarget = null; $('nav').classList.add('hide'); $('top').classList.remove('hide'); $('sheet').classList.remove('hide'); banner(bannerMsg);
+  if (follow === 'nav') setFollow('follow');
+  map.easeTo({ padding: { top: 0, bottom: 0, left: 0, right: 0 }, bearing: 0, duration: 500 });
   src('route').setData(fc([])); if (wake) { wake.release().catch(() => {}); wake = null; }
   renderNear();
 }
@@ -569,11 +617,12 @@ $('qx').onclick = () => { $('q').value = ''; $('qx').classList.add('hide'); $('r
 $('locb').onclick = () => {
   if (!startCompass.done) startCompass();
   if (!me) { startGPS(); toast('Finding you…'); return; }
+  if (navTarget) { setFollow('nav'); return; }
   if (!me.inside) { toast("You're outside the map area"); map.easeTo({ center: [me.mlng, me.mlat] }); return; }
   setFollow(follow === 'follow' ? 'heading' : 'follow');
   if (follow === 'heading' && heading == null) toast('Compass not available yet. Move a little or allow motion access.');
 };
-$('cmpb').onclick = () => { if (follow === 'heading') setFollow('follow'); map.easeTo({ bearing: 0, duration: 400 }); };
+$('cmpb').onclick = () => { if (follow === 'heading' || follow === 'nav') setFollow('follow'); map.easeTo({ bearing: 0, duration: 400 }); };
 $('layb').onclick = () => {
   $('speed').value = LS.get('speed', 30); $('theme').value = LS.get('theme', 'auto'); $('blend').value = LS.get('blend', 60);
   ['tEaa', 'tMp', 'tLbl', 'tSaved'].forEach(k => $(k).checked = LS.get(k, true));
@@ -634,6 +683,7 @@ $('alignR').onclick = () => { LS.del('alignHist'); LS.set('offset', [0, 0]); off
 
 window.addEventListener('resize', sizeSheet);
 setInterval(() => { if (meMarker) meMarker.getElement().classList.toggle('stale', Date.now() - lastFixT > 30000); updDbg(); }, 10000);
-window.__sagd = { get me() { return me; }, ranked: (t, n) => ranked(t, n).map(x => ({ id: x.p.id, road: x.i.road, straight: x.i.straight })), get pts() { return pts; }, routeLen: id => { const p = pts.find(q => q.id === id); const i = roadInfo(p); return i && i.road; } };
+window.__dotOffset = () => { const d = document.querySelector('#me .dot'); if (!d || !me) return null; const r = d.getBoundingClientRect(), c = map.getContainer().getBoundingClientRect(), p = map.project(meMarker.getLngLat()), q = map.project([me.mlng, me.mlat]); return { dx: Math.round(r.left + r.width / 2 - (c.left + p.x)), dy: Math.round(r.top + r.height / 2 - (c.top + p.y)), lagM: Math.round(dist(P(meMarker.getLngLat().lat, meMarker.getLngLat().lng), me.xy)) }; };
+window.__sagd = { get me() { return me; }, get follow() { return follow; }, ranked: (t, n) => ranked(t, n).map(x => ({ id: x.p.id, road: x.i.road, straight: x.i.straight })), get pts() { return pts; }, routeLen: id => { const p = pts.find(q => q.id === id); const i = roadInfo(p); return i && i.road; } };
 unlock();
 })();

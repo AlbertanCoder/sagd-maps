@@ -115,7 +115,12 @@ input[type=range]{width:100%;height:40px}
 .z-lo .m-mp .tri{border-left-width:8px;border-right-width:8px;border-bottom-width:14px}
 .lbl-off .m-lbl{display:none}
 .off-eaa .m-eaa,.off-mp .m-mp,.off-saved .m-saved{display:none}
-#me{width:22px;height:22px;position:relative;pointer-events:none}
+#me{width:22px;height:22px;position:absolute;pointer-events:none}
+#me .pulse{position:absolute;inset:0;border-radius:50%;background:#1a73e8;opacity:.45;animation:pulse 2s ease-out infinite}
+@keyframes pulse{from{transform:scale(1);opacity:.45}to{transform:scale(3.2);opacity:0}}
+@media (prefers-reduced-motion:reduce){#me .pulse{animation:none;display:none}}
+#nav .turn{display:flex;align-items:center;gap:12px}
+#nav .tarr{flex:none;width:44px;height:44px}
 #me .dot{position:absolute;inset:0;border-radius:50%;background:var(--blue);border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.5)}
 #me .cone{position:absolute;left:-29px;top:-29px;width:80px;height:80px;transform-origin:50% 50%}
 #me.stale .dot{background:#9aa0a6}
@@ -141,7 +146,7 @@ input[type=range]{width:100%;height:40px}
 <button id="locb" class="fab hide" aria-label="My location"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="8"/></svg></button>
 
 <div id="banner" class="hide"></div>
-<div id="nav" class="hide"><div class="big" id="navd"></div><div class="sm" id="navs"></div><button id="navx">End</button></div>
+<div id="nav" class="hide"><div class="turn"><svg class="tarr" id="navArr" viewBox="0 0 24 24"><path id="navArrP" d="M12 3l6 7h-4v11h-4V10H6z" fill="#fff"/></svg><div><div class="big" id="navd"></div><div class="sm" id="navs"></div></div></div><button id="navx">End</button></div>
 <div id="toast" class="hide"></div>
 
 <div id="sheet" class="hide">

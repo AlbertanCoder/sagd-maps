@@ -276,13 +276,16 @@ function initMap(img) {
   cvs.addEventListener('touchstart', ev => { if (ev.touches.length !== 1) return clearTimeout(lp); const t = ev.touches[0], r = cvs.getBoundingClientRect(), x = t.clientX - r.left, y = t.clientY - r.top; lp = setTimeout(() => dropPin(map.unproject([x, y])), 650); }, { passive: true });
   ['touchmove', 'touchend', 'touchcancel'].forEach(n => cvs.addEventListener(n, () => clearTimeout(lp), { passive: true }));
   map.on('contextmenu', e => dropPin(e.lngLat));
-  map.on('error', e => { if (e && e.sourceId === 'sat') satFailed(); });
+  map.on('error', e => { if (e && e.sourceId === 'sat') satFailed(e); });
+  map.on('data', e => { if (e && e.sourceId === 'sat' && e.tile) satOK++; });
+  setInterval(() => { if (satDown && navigator.onLine) { satDown = false; satFails = 0; if (LS.get('layer', 'auto') === 'auto') setLayer('auto'); } }, 60000);
   map.on('load', () => { ready = true; setLayer(LS.get('layer', 'auto')); drawMe(); renderNear(); if (navTarget) updateNav(true); });
   window.__map = map;
 }
 const fc = f => ({ type: 'FeatureCollection', features: f });
 const src = id => (ready && map && map.getSource(id)) || { setData() {} };
-let satFails = 0, satDown = false;
+let satFails = 0, satDown = false, satOK = 0, satErr = '';
+if (LS.get('layerV', 0) < 2) { LS.set('layer', 'auto'); LS.set('layerV', 2); }
 function effLayer() { const l = LS.get('layer', 'auto'); if (l !== 'auto') return l; return (navigator.onLine && !satDown) ? 'sat' : 'site'; }
 const SITE_MAXZ = 15.5, SAT_MAXZ = 18.5;
 function zoomClass() {
@@ -298,7 +301,7 @@ function makeMarkers() {
     let el = document.createElement('div');
     if (p.type === 'eaa') { el.className = 'm-eaa'; el.textContent = p.code; }
     else if (p.type === 'mp') { el.className = 'm-mp'; el.innerHTML = `<div class="tri"></div><div class="lb">${esc(p.code)}</div>`; }
-    else if (p.type === 'saved') { el.className = 'm-saved'; }
+    else if (p.type === 'saved') { el.className = 'm-saved'; el.innerHTML = '<div class="shape"></div>'; }
     else { el.className = 'm-lbl'; el.textContent = p.type === 'pad' ? p.name.replace('Well Pad ', 'Pad ') : p.name; }
     if (assigned === p.id) el.classList.add('star');
     el.addEventListener('click', ev => { ev.stopPropagation(); select(p); });
@@ -327,9 +330,9 @@ function setLayer(l) {
   if (l === 'sat' && !navigator.onLine) toast('No signal: satellite needs a connection. Site map still works.');
   zoomClass();
 }
-function satFailed() {
-  satFails++; clearTimeout(satFailed.t); satFailed.t = setTimeout(() => { satFails = 0; }, 15000);
-  if (satFails >= 4 && !satDown) { satDown = true; if (LS.get('layer', 'auto') === 'auto') { setLayer('auto'); toast('No satellite signal, switched to the site map'); } }
+function satFailed(e) {
+  satErr = (e && e.error && (e.error.status || e.error.message)) || 'tile error'; satFails++; clearTimeout(satFailed.t); satFailed.t = setTimeout(() => { satFails = 0; }, 15000);
+  if (satFails >= 6 && satOK === 0 && !satDown) { satDown = true; if (LS.get('layer', 'auto') === 'auto') { setLayer('auto'); toast('No satellite signal, switched to the site map'); } }
 }
 window.addEventListener('online', () => { satDown = false; satFails = 0; if (ready && LS.get('layer', 'auto') === 'auto') setLayer('auto'); });
 window.addEventListener('offline', () => { if (ready && LS.get('layer', 'auto') === 'auto') setLayer('auto'); });
@@ -352,7 +355,13 @@ function noteErr(where, e) { lastErr = `${where}: ${e && e.message || e}`; try {
 function onFix(pos) {
   const c = pos.coords;
   const f = { lat: c.latitude, lng: c.longitude, acc: c.accuracy, course: (c.heading != null && !isNaN(c.heading) && c.speed > 1) ? c.heading : null, speed: c.speed, t: pos.timestamp || Date.now() };
-  f.mlat = f.lat + offset[0]; f.mlng = f.lng + offset[1]; f.xy = P(f.mlat, f.mlng);
+  f.mlat = f.lat + offset[0]; f.mlng = f.lng + offset[1];
+  if (me && (f.t - me.t) < 20000) {
+    const moved = dist(P(f.mlat, f.mlng), P(me.mlat, me.mlng)), slow = !(f.speed > 1.5);
+    if (f.acc > 2 * me.acc && f.acc > 40 && moved < 3 * f.acc) { f.mlat = me.mlat; f.mlng = me.mlng; f.acc = Math.min(f.acc, me.acc * 1.5); }   // ignore a worse fix
+    else if (slow && moved < 2 * Math.max(f.acc, 8)) { const k = Math.max(0.25, Math.min(1, me.acc * me.acc / (me.acc * me.acc + f.acc * f.acc))); f.mlat = me.mlat + (f.mlat - me.mlat) * k; f.mlng = me.mlng + (f.mlng - me.mlng) * k; }   // standing still: damp jitter
+  }
+  f.xy = P(f.mlat, f.mlng);
   const ext = D0.meta.overlay;
   f.inside = f.mlng > ext[0][0] - 0.03 && f.mlng < ext[1][0] + 0.03 && f.mlat > ext[2][1] - 0.02 && f.mlat < ext[0][1] + 0.02;
   let D = null;
@@ -369,17 +378,19 @@ function onFix(pos) {
 let fixCount = 0;
 function updDbg() {
   const el = $('gpsDbg'); if (!el) return;
-  el.textContent = me ? `GPS fixes: ${fixCount} · last ${new Date(me.t).toLocaleTimeString()} · ${me.lat.toFixed(5)}, ${me.lng.toFixed(5)} ±${Math.round(me.acc)} m${lastErr ? ' · error: ' + lastErr : ''}` : `No GPS fix yet${lastErr ? ' · error: ' + lastErr : ''}`;
+  const lay = `Map: ${LS.get('layer', 'auto')} → ${ready ? effLayer() : '?'} · satellite tiles ok ${satOK}, failed ${satFails}${satErr ? ' (' + satErr + ')' : ''}. `;
+  el.textContent = lay + (me ? `GPS fixes: ${fixCount} · last ${new Date(me.t).toLocaleTimeString()} · ${me.lat.toFixed(5)}, ${me.lng.toFixed(5)} ±${Math.round(me.acc)} m${lastErr ? ' · error: ' + lastErr : ''}` : `No GPS fix yet${lastErr ? ' · error: ' + lastErr : ''}`);
 }
-let headingFromCourse = false;
+let headingFromCourse = false, hvx = 0, hvy = 1;
 function startCompass() {
   const add = () => {
     window.addEventListener('deviceorientation', e => {
       let h = e.webkitCompassHeading != null ? e.webkitCompassHeading : (e.absolute && e.alpha != null ? 360 - e.alpha : null);
       if (h == null) return;
       h = (h + (screen.orientation ? screen.orientation.angle || 0 : (window.orientation || 0)) + 360) % 360;
-      headingFromCourse = false; heading = h; rotateCone();
-      if (follow === 'heading' || follow === 'nav') { const now = Date.now(); if (now - (startCompass.t || 0) > 250) { startCompass.t = now; map.easeTo({ bearing: h, duration: 240 }); } }
+      const r = h * Math.PI / 180; hvx = hvx * 0.85 + Math.sin(r) * 0.15; hvy = hvy * 0.85 + Math.cos(r) * 0.15;
+      headingFromCourse = false; heading = (Math.atan2(hvx, hvy) * 180 / Math.PI + 360) % 360; rotateCone();
+      if (follow === 'heading' && Math.abs(((heading - map.getBearing() + 540) % 360) - 180) > 4) { const now = Date.now(); if (now - (startCompass.t || 0) > 250) { startCompass.t = now; map.easeTo({ bearing: h, duration: 240 }); } }
     }, true);
   };
   if (window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === 'function') {
@@ -429,7 +440,7 @@ function setFollow(f) {
 function followCam(jump) {
   if (!me) return;
   if (follow === 'nav') {
-    const b = heading != null ? heading : (me.course != null ? me.course : navBrg);
+    const b = (me.course != null && me.speed > 2) ? me.course : navBrg;
     const nz = effLayer() === 'site' ? 14.5 : 16.5;
     map.easeTo({ center: [me.mlng, me.mlat], zoom: jump ? nz : Math.max(map.getZoom(), nz - 1), bearing: b != null ? b : map.getBearing(), padding: { top: Math.round(innerHeight * 0.45), bottom: 30, left: 0, right: 0 }, duration: jump ? 900 : 700 });
     return;
@@ -530,7 +541,7 @@ function setAssigned(id) {
 }
 function dropPin(ll) {
   closeCard();
-  const el = document.createElement('div'); el.className = 'm-pin';
+  const el = document.createElement('div'); el.className = 'm-pin'; el.innerHTML = '<div class="shape"></div>';
   const mk = new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat(ll).addTo(map);
   const p = { id: 'pin', type: 'pin', name: 'Dropped pin', lat: ll.lat, lng: ll.lng, mk };
   p.xy = P(p.lat, p.lng); p.sn = snap(p.xy); select(p);
@@ -629,7 +640,8 @@ $('locb').onclick = () => {
   if (!me) { startGPS(); toast('Finding you…'); return; }
   if (navTarget) { setFollow('nav'); return; }
   if (!me.inside) { toast("You're outside the map area"); map.easeTo({ center: [me.mlng, me.mlat] }); return; }
-  setFollow(follow === 'follow' ? 'heading' : 'follow');
+  if (follow === 'follow') { setFollow('heading'); toast('Compass mode: map turns with you. Tap again for north-up.'); }
+  else { setFollow('follow'); map.easeTo({ bearing: 0, duration: 400 }); }
   if (follow === 'heading' && heading == null) toast('Compass not available yet. Move a little or allow motion access.');
 };
 $('cmpb').onclick = () => { if (follow === 'heading' || follow === 'nav') setFollow('follow'); map.easeTo({ bearing: 0, duration: 400 }); };
@@ -694,6 +706,8 @@ $('alignR').onclick = () => { LS.del('alignHist'); LS.set('offset', [0, 0]); off
 window.addEventListener('resize', sizeSheet);
 setInterval(() => { if (meMarker) meMarker.getElement().classList.toggle('stale', Date.now() - lastFixT > 30000); updDbg(); }, 10000);
 window.__dotOffset = () => { const d = document.querySelector('#me .dot'); if (!d || !me) return null; const r = d.getBoundingClientRect(), c = map.getContainer().getBoundingClientRect(), p = map.project(meMarker.getLngLat()), q = map.project([me.mlng, me.mlat]); return { dx: Math.round(r.left + r.width / 2 - (c.left + p.x)), dy: Math.round(r.top + r.height / 2 - (c.top + p.y)), lagM: Math.round(dist(P(meMarker.getLngLat().lat, meMarker.getLngLat().lng), me.xy)) }; };
+window.__markerOffsets = () => { const c = map.getContainer().getBoundingClientRect(); let worst = 0, n = 0; for (const p of pts) { if (!p.el || p.el.offsetParent === null) continue; const r = p.el.getBoundingClientRect(), q = map.project([p.lng, p.lat]); let ax = r.left + r.width / 2, ay = r.top + r.height / 2; if (p.type === 'mp') ay = r.top; if (p.type === 'saved') ay = r.bottom; const d = Math.hypot(ax - (c.left + q.x), ay - (c.top + q.y)); worst = Math.max(worst, d); n++; } return { n, worstPx: Math.round(worst) }; };
+window.__state = () => ({ layer: LS.get('layer', 'auto'), eff: effLayer(), satOK, satFails, follow, bearing: Math.round(map.getBearing()) });
 window.__sagd = { get me() { return me; }, get follow() { return follow; }, ranked: (t, n) => ranked(t, n).map(x => ({ id: x.p.id, road: x.i.road, straight: x.i.straight })), get pts() { return pts; }, routeLen: id => { const p = pts.find(q => q.id === id); const i = roadInfo(p); return i && i.road; } };
 unlock();
 })();

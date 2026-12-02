@@ -10,6 +10,10 @@ const LS = {
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const TYPE = { eaa: 'Assembly area', mp: 'Muster point', pad: 'Well pad', hub: 'Hub', fac: 'Facility', other: 'Site', saved: 'Saved spot', pin: 'Dropped pin' };
 
+/* ---------- stop iOS page zoom (map pinch still works) ---------- */
+['gesturestart', 'gesturechange', 'gestureend'].forEach(n => document.addEventListener(n, e => e.preventDefault(), { passive: false }));
+document.addEventListener('touchmove', e => { if (e.touches.length > 1 && !e.target.closest('#map')) e.preventDefault(); }, { passive: false });
+
 /* ---------- service worker ---------- */
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 
@@ -247,7 +251,7 @@ function initMap(img) {
   map.touchZoomRotate.enableRotation();
   makeMarkers();
   map.on('zoom', zoomClass); zoomClass();
-  map.on('rotate', () => { const br = map.getBearing(); $('cmpb').classList.toggle('hide', Math.abs(br) < 1 && follow !== 'heading'); $('cmpi').style.transform = `rotate(${-br}deg)`; drawMe(); });
+  map.on('rotate', () => { const br = map.getBearing(); $('cmpb').classList.toggle('hide', Math.abs(br) < 1 && follow !== 'heading'); $('cmpi').style.transform = `rotate(${-br}deg)`; rotateCone(); });
   map.on('dragstart', e => { if (e.originalEvent && follow !== 'off') setFollow('off'); });
   map.on('click', e => { if (aligning) return alignTap(e.lngLat); if (!e.originalEvent || e.originalEvent.target.closest('.maplibregl-marker')) return; closeCard(); });
   // long-press to drop a pin
@@ -310,26 +314,35 @@ function startGPS() {
   gpsWatch = navigator.geolocation.watchPosition(onFix, onGpsErr, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 });
 }
 function onGpsErr(e) {
+  lastErr = 'GPS: ' + (e.message || e.code); updDbg();
   if (e.code === 1) banner('Location is off for SAGD Maps. iPhone: Settings › Privacy & Security › Location Services › Safari Websites › While Using, then reopen.');
   else if (!me) banner('Waiting for GPS… step outside or away from steel if it takes long.');
 }
 let bannerMsg = '';
 function banner(msg) { bannerMsg = msg; const b = $('banner'); b.textContent = msg; b.classList.toggle('hide', !msg || !$('nav').classList.contains('hide')); }
+let lastErr = '';
+function noteErr(where, e) { lastErr = `${where}: ${e && e.message || e}`; try { console.error(lastErr); } catch (x) {} }
 function onFix(pos) {
   const c = pos.coords;
-  me = { lat: c.latitude, lng: c.longitude, acc: c.accuracy, course: (c.heading != null && !isNaN(c.heading) && c.speed > 1) ? c.heading : null, speed: c.speed, t: pos.timestamp };
-  me.mlat = me.lat + offset[0]; me.mlng = me.lng + offset[1];
-  me.xy = P(me.mlat, me.mlng); lastFixT = Date.now();
-  if (me.course != null && heading == null) headingFromCourse = true;
-  if (headingFromCourse && me.course != null) heading = me.course;
+  const f = { lat: c.latitude, lng: c.longitude, acc: c.accuracy, course: (c.heading != null && !isNaN(c.heading) && c.speed > 1) ? c.heading : null, speed: c.speed, t: pos.timestamp || Date.now() };
+  f.mlat = f.lat + offset[0]; f.mlng = f.lng + offset[1]; f.xy = P(f.mlat, f.mlng);
+  const ext = D0.meta.overlay;
+  f.inside = f.mlng > ext[0][0] - 0.03 && f.mlng < ext[1][0] + 0.03 && f.mlat > ext[2][1] - 0.02 && f.mlat < ext[0][1] + 0.02;
+  let D = null;
+  try { f.sn = snap(f.xy, f.inside ? 6000 : 1500); D = f.sn ? dijkstra(f.sn) : null; } catch (e) { noteErr('route', e); f.sn = null; }
+  me = f; lastD = D; lastFixT = Date.now(); fixCount++;
+  if (headingFromCourse || heading == null) { if (me.course != null) { heading = me.course; headingFromCourse = true; } }
   banner(me.acc > 50 ? `GPS accuracy is ±${Math.round(me.acc)} m, so your dot may be off. Move into the open if you can.` : '');
-  const ext = D0.meta.overlay, inside = me.mlng > ext[0][0] - 0.03 && me.mlng < ext[1][0] + 0.03 && me.mlat > ext[2][1] - 0.02 && me.mlat < ext[0][1] + 0.02;
-  me.inside = inside;
-  me.sn = snap(me.xy, inside ? 6000 : 1500);
-  lastD = me.sn ? dijkstra(me.sn) : null;
-  drawMe(); renderNear(); if (sel) renderCard(); if (navTarget) updateNav(); if (!$('sos').classList.contains('hide')) renderSOS();
-  if (follow !== 'off') followCam();
-  else if (!onFix.first) { onFix.first = true; if (inside) { setFollow('follow'); } }
+  try { drawMe(true); } catch (e) { noteErr('dot', e); }
+  try { renderNear(); } catch (e) { noteErr('nearest', e); }
+  try { if (sel) renderCard(); if (navTarget) updateNav(); if (!$('sos').classList.contains('hide')) renderSOS(); } catch (e) { noteErr('card', e); }
+  try { if (follow !== 'off') followCam(); else if (!onFix.first) { onFix.first = true; if (me.inside) setFollow('follow'); } } catch (e) { noteErr('camera', e); }
+  updDbg();
+}
+let fixCount = 0;
+function updDbg() {
+  const el = $('gpsDbg'); if (!el) return;
+  el.textContent = me ? `GPS fixes: ${fixCount} · last ${new Date(me.t).toLocaleTimeString()} · ${me.lat.toFixed(5)}, ${me.lng.toFixed(5)} ±${Math.round(me.acc)} m${lastErr ? ' · error: ' + lastErr : ''}` : `No GPS fix yet${lastErr ? ' · error: ' + lastErr : ''}`;
 }
 let headingFromCourse = false;
 function startCompass() {
@@ -338,7 +351,7 @@ function startCompass() {
       let h = e.webkitCompassHeading != null ? e.webkitCompassHeading : (e.absolute && e.alpha != null ? 360 - e.alpha : null);
       if (h == null) return;
       h = (h + (screen.orientation ? screen.orientation.angle || 0 : (window.orientation || 0)) + 360) % 360;
-      headingFromCourse = false; heading = h; drawMe();
+      headingFromCourse = false; heading = h; rotateCone();
       if (follow === 'heading') { const now = Date.now(); if (now - (startCompass.t || 0) > 250) { startCompass.t = now; map.easeTo({ bearing: h, duration: 240 }); } }
     }, true);
   };
@@ -352,7 +365,13 @@ function circlePoly(lat, lng, r) {
   for (let i = 0; i <= 48; i++) { const a = i / 48 * 2 * Math.PI, q = UNP(c[0] + r * Math.cos(a), c[1] + r * Math.sin(a)); ring.push([q[1], q[0]]); }
   return { type: 'Feature', geometry: { type: 'Polygon', coordinates: [ring] }, properties: {} };
 }
-function drawMe() {
+function rotateCone() {
+  if (!meMarker || !map) return;
+  const cone = meMarker.getElement().querySelector('.cone');
+  cone.style.display = heading == null ? 'none' : '';
+  if (heading != null) cone.style.transform = `rotate(${heading - map.getBearing()}deg)`;
+}
+function drawMe(withAcc) {
   if (!me || !map) return;
   if (!meMarker) {
     const el = document.createElement('div'); el.id = 'me';
@@ -364,7 +383,7 @@ function drawMe() {
   cone.style.display = heading == null ? 'none' : '';
   if (heading != null) cone.style.transform = `rotate(${heading - map.getBearing()}deg)`;
   meMarker.getElement().classList.toggle('stale', Date.now() - lastFixT > 30000);
-  src('acc').setData(fc([circlePoly(me.mlat, me.mlng, Math.max(me.acc || 0, 3))]));
+  if (withAcc !== false) src('acc').setData(fc([circlePoly(me.mlat, me.mlng, Math.max(me.acc || 0, 3))]));
 }
 function setFollow(f) {
   follow = f; $('locb').classList.toggle('on', f !== 'off');
@@ -558,7 +577,7 @@ $('cmpb').onclick = () => { if (follow === 'heading') setFollow('follow'); map.e
 $('layb').onclick = () => {
   $('speed').value = LS.get('speed', 30); $('theme').value = LS.get('theme', 'auto'); $('blend').value = LS.get('blend', 60);
   ['tEaa', 'tMp', 'tLbl', 'tSaved'].forEach(k => $(k).checked = LS.get(k, true));
-  setLayer(LS.get('layer', 'site')); $('layers').classList.remove('hide');
+  setLayer(LS.get('layer', 'site')); updDbg(); $('layers').classList.remove('hide');
 };
 $('layX').onclick = () => $('layers').classList.add('hide');
 $('layers').onclick = e => { if (e.target.id === 'layers') $('layers').classList.add('hide'); };
@@ -614,6 +633,7 @@ async function alignTap(ll) {
 $('alignR').onclick = () => { LS.del('alignHist'); LS.set('offset', [0, 0]); offset = [0, 0]; toast('Alignment correction reset'); $('layers').classList.add('hide'); };
 
 window.addEventListener('resize', sizeSheet);
+setInterval(() => { if (meMarker) meMarker.getElement().classList.toggle('stale', Date.now() - lastFixT > 30000); updDbg(); }, 10000);
 window.__sagd = { get me() { return me; }, ranked: (t, n) => ranked(t, n).map(x => ({ id: x.p.id, road: x.i.road, straight: x.i.straight })), get pts() { return pts; }, routeLen: id => { const p = pts.find(q => q.id === id); const i = roadInfo(p); return i && i.road; } };
 unlock();
 })();

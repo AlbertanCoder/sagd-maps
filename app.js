@@ -246,7 +246,7 @@ function initMap(img) {
     style: {
       version: 8,
       sources: {
-        sat: { type: 'raster', tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'], tileSize: 256, maxzoom: 17, attribution: 'Imagery © Esri, Maxar, Earthstar Geographics' },
+        sat: { type: 'raster', tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'], tileSize: 256, maxzoom: 18, attribution: 'Imagery © Esri, Maxar, Earthstar Geographics' },
         site: { type: 'image', url: img, coordinates: m.overlay },
         acc: { type: 'geojson', data: fc([]) }, route: { type: 'geojson', data: fc([]) }, near: { type: 'geojson', data: fc([]) }
       },
@@ -287,7 +287,7 @@ const src = id => (ready && map && map.getSource(id)) || { setData() {} };
 let satFails = 0, satDown = false, satOK = 0, satErr = '';
 if (LS.get('layerV', 0) < 2) { LS.set('layer', 'auto'); LS.set('layerV', 2); }
 function effLayer() { const l = LS.get('layer', 'auto'); if (l !== 'auto') return l; return (navigator.onLine && !satDown) ? 'sat' : 'site'; }
-const SITE_MAXZ = 15.5, SAT_MAXZ = 18.5;
+const SITE_MAXZ = 15.5, SAT_MAXZ = 18.4;
 function zoomClass() {
   const z = map.getZoom(), el = map.getContainer();
   el.classList.toggle('z-lo', z < 12.6);
@@ -445,13 +445,15 @@ function followCam(jump) {
     map.easeTo({ center: [me.mlng, me.mlat], zoom: jump ? nz : Math.max(map.getZoom(), nz - 1), bearing: b != null ? b : map.getBearing(), padding: { top: Math.round(innerHeight * 0.45), bottom: 30, left: 0, right: 0 }, duration: jump ? 900 : 700 });
     return;
   }
-  const o = { center: [me.mlng, me.mlat], duration: jump ? 600 : 400, padding: { bottom: sheetH() * 0.6, top: 60 } };
+  const o = { center: [me.mlng, me.mlat], duration: jump ? 600 : 400, padding: camPad() };
   if (jump && map.getZoom() < 13.5) o.zoom = effLayer() === 'site' ? 14 : 15.5;
   if (follow === 'heading' && heading != null) o.bearing = heading;
   map.easeTo(o);
 }
 const sheetH = () => $('sheet').offsetHeight || 150;
-function sizeSheet() { document.documentElement.style.setProperty('--sheet-h', sheetH() + 'px'); }
+const landscape = () => innerWidth > innerHeight && innerHeight <= 560;
+function sizeSheet() { document.documentElement.style.setProperty('--sheet-h', (landscape() ? 0 : sheetH()) + 'px'); }
+const camPad = () => landscape() ? { top: 60, bottom: 20, left: Math.min(400, innerWidth * 0.46) + 20, right: 70 } : { top: 60, bottom: sheetH() * 0.6, left: 0, right: 0 };
 
 /* ---------- distances ---------- */
 function roadInfo(p) {
@@ -459,18 +461,19 @@ function roadInfo(p) {
   const straight = dist(me.xy, p.xy), b = bearing(me.mlat, me.mlng, p.lat, p.lng);
   let road = null, r = null;
   if (lastD && p.sn && me.inside) { r = routeTo(lastD, p.sn); road = r ? r.total : null; }
+  if (road != null && road > Math.max(2.5 * straight, straight + 1500)) { road = null; r = null; }
   return { straight, road, b, r };
 }
 function ranked(type, n = 3) {
   return pts.filter(p => p.type === type).map(p => ({ p, i: roadInfo(p) })).filter(x => x.i)
-    .sort((a, b) => (a.i.road ?? a.i.straight * 1.4) - (b.i.road ?? b.i.straight * 1.4)).slice(0, n);
+    .sort((a, b) => a.i.straight - b.i.straight).slice(0, n);
 }
 
 /* ---------- nearest sheet ---------- */
 let nearOpen = false;
 function rowHTML(p, i, extra = '') {
-  const d = i ? (i.road != null ? fmtD(i.road) : fmtD(i.straight)) : '';
-  const sub = i ? `${i.road != null ? fmtT(i.road) + ' by road · ' : 'straight line · '}${card(i.b)} ${arrow(i.b - (map ? map.getBearing() : 0))}` : (p.near ? 'by ' + esc(p.near) : '');
+  const d = i ? fmtD(i.straight) : '';
+  const sub = i ? `${card(i.b)} ${arrow(i.b - (map ? map.getBearing() : 0))}${i.road != null ? ` · ${fmtD(i.road)} by road, ${fmtT(i.road)}` : ''}` : (p.near ? 'by ' + esc(p.near) : '');
   return `<div class="row" data-id="${esc(p.id)}"><div class="ic ${p.type}">${p.type === 'eaa' ? esc(p.code) : p.type === 'mp' ? 'MP' : p.type === 'saved' ? '★' : ''}</div><div class="tx"><div class="t1">${extra}${esc(p.type === 'mp' ? p.code : p.type === 'eaa' ? 'Area ' + p.code : p.name)}${p.near ? ` <span style="font-weight:400;color:var(--sub)">· ${esc(p.near.replace('Well ', ''))}</span>` : ''}</div><div class="t2">${sub}</div></div><div class="rt"><b style="color:var(--ink)">${d}</b></div></div>`;
 }
 function renderNear() {
@@ -483,7 +486,7 @@ function renderNear() {
   else {
     const e = ranked('eaa', nearOpen ? 3 : 1), m = ranked('mp', nearOpen ? 3 : 1);
     if (!nearOpen) {
-      h += `<div class="sh-h">Nearest by road · tap for 3 of each</div>`;
+      h += `<div class="sh-h">Nearest to you (straight line) · tap for 3 of each</div>`;
       if (assigned) { const a = pts.find(p => p.id === assigned); if (a) h += rowHTML(a, roadInfo(a), '★ '); }
       if (e[0]) h += rowHTML(e[0].p, e[0].i); if (m[0]) h += rowHTML(m[0].p, m[0].i);
     } else {
@@ -575,7 +578,7 @@ function updateNav(fit) {
   src('near').setData(fc([]));
   const d = i.road ?? i.straight, t = nextTurn(coords, nodes);
   navBrg = t.startBrg;
-  let icon = 'straight', big, small = `${fmtD(d)} · ${fmtT(d)} to ${p.name}${i.road == null ? ' (straight line, no road found)' : ''}`;
+  let icon = 'straight', big, small = `${fmtD(d)} · ${fmtT(d)} to ${p.name}${i.road == null ? ' · straight line (road map incomplete here)' : ''}`;
   if (d < 40) { icon = 'arrive'; big = 'You have arrived'; small = p.name; }
   else if (t.d != null) {
     const a = Math.abs(t.delta), side = t.delta > 0 ? 'right' : 'left';
@@ -603,11 +606,11 @@ document.addEventListener('visibilitychange', async () => { if (navTarget && doc
 
 /* nearest lines (dashed, along roads) */
 function drawNearLines() {
-  if (!map || !me || !me.inside || navTarget || !lastD) { src('near').setData(fc([])); return; }
+  if (!map || !me || !me.inside || navTarget) { src('near').setData(fc([])); return; }
   const f = [];
   for (const [type, col] of [['eaa', '#f29900'], ['mp', '#d93025']]) {
-    const top = ranked(type, 1)[0]; if (!top || !top.i.r) continue;
-    f.push({ type: 'Feature', properties: { c: col }, geometry: { type: 'LineString', coordinates: routeGeom(lastD, top.p.sn, top.i.r, [me.mlat, me.mlng], [top.p.lat, top.p.lng]) } });
+    const top = ranked(type, 1)[0]; if (!top) continue;
+    f.push({ type: 'Feature', properties: { c: col }, geometry: { type: 'LineString', coordinates: [[me.mlng, me.mlat], [top.p.lng, top.p.lat]] } });
   }
   src('near').setData(fc(f));
 }
@@ -703,7 +706,7 @@ async function alignTap(ll) {
 }
 $('alignR').onclick = () => { LS.del('alignHist'); LS.set('offset', [0, 0]); offset = [0, 0]; toast('Alignment correction reset'); $('layers').classList.add('hide'); };
 
-window.addEventListener('resize', sizeSheet);
+window.addEventListener('resize', () => { sizeSheet(); if (me && follow !== 'off') followCam(); });
 setInterval(() => { if (meMarker) meMarker.getElement().classList.toggle('stale', Date.now() - lastFixT > 30000); updDbg(); }, 10000);
 window.__dotOffset = () => { const d = document.querySelector('#me .dot'); if (!d || !me) return null; const r = d.getBoundingClientRect(), c = map.getContainer().getBoundingClientRect(), p = map.project(meMarker.getLngLat()), q = map.project([me.mlng, me.mlat]); return { dx: Math.round(r.left + r.width / 2 - (c.left + p.x)), dy: Math.round(r.top + r.height / 2 - (c.top + p.y)), lagM: Math.round(dist(P(meMarker.getLngLat().lat, meMarker.getLngLat().lng), me.xy)) }; };
 window.__markerOffsets = () => { const c = map.getContainer().getBoundingClientRect(); let worst = 0, n = 0; for (const p of pts) { if (!p.el || p.el.offsetParent === null) continue; const r = p.el.getBoundingClientRect(), q = map.project([p.lng, p.lat]); let ax = r.left + r.width / 2, ay = r.top + r.height / 2; if (p.type === 'mp') ay = r.top; if (p.type === 'saved') ay = r.bottom; const d = Math.hypot(ax - (c.left + q.x), ay - (c.top + q.y)); worst = Math.max(worst, d); n++; } return { n, worstPx: Math.round(worst) }; };

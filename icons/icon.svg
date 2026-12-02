@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="38%" r="75%">
+      <stop offset="0" stop-color="#16345e"/><stop offset="0.6" stop-color="#0a1a33"/><stop offset="1" stop-color="#050b17"/>
+    </radialGradient>
+    <linearGradient id="pin" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffa03a"/><stop offset="0.55" stop-color="#ff6a13"/><stop offset="1" stop-color="#d9400a"/>
+    </linearGradient>
+    <linearGradient id="lens" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0d2547"/><stop offset="1" stop-color="#071428"/>
+    </linearGradient>
+    <radialGradient id="steam" cx="50%" cy="85%" r="70%">
+      <stop offset="0" stop-color="#ffb347" stop-opacity=".85"/><stop offset="0.55" stop-color="#ff7a1a" stop-opacity=".35"/><stop offset="1" stop-color="#ff7a1a" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="halo"><stop offset="0" stop-color="#4c9bff" stop-opacity=".55"/><stop offset="1" stop-color="#4c9bff" stop-opacity="0"/></radialGradient>
+    <filter id="sh" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="18" stdDeviation="22" flood-color="#000" flood-opacity=".55"/></filter>
+    <clipPath id="lc"><circle cx="512" cy="430" r="178"/></clipPath>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#bg)"/>
+  <!-- lease roads + pads, like the site map -->
+  <g stroke="#2a4f82" stroke-width="14" stroke-linecap="round" fill="none" opacity=".55">
+    <path d="M-20 690 L1044 640"/><path d="M180 -20 L300 1044"/><path d="M820 -20 L700 520 L1044 860"/>
+    <path d="M-20 300 L420 330"/><path d="M560 1044 L640 700"/>
+  </g>
+  <g fill="#2a4f82" opacity=".6">
+    <rect x="120" y="270" width="70" height="44" rx="6"/><rect x="860" y="610" width="70" height="44" rx="6"/>
+    <rect x="240" y="820" width="60" height="70" rx="6"/><rect x="730" y="150" width="64" height="44" rx="6"/>
+  </g>
+  <!-- pin -->
+  <g filter="url(#sh)">
+    <path d="M512 160 C 690 160 800 290 800 440 C 800 600 640 720 512 900 C 384 720 224 600 224 440 C 224 290 334 160 512 160 Z" fill="url(#pin)"/>
+    <path d="M512 160 C 690 160 800 290 800 440 C 800 600 640 720 512 900 C 384 720 224 600 224 440 C 224 290 334 160 512 160 Z" fill="none" stroke="#ffd2a6" stroke-opacity=".55" stroke-width="6"/>
+  </g>
+  <!-- lens with SAGD well pair -->
+  <circle cx="512" cy="430" r="178" fill="url(#lens)"/>
+  <g clip-path="url(#lc)">
+    <ellipse cx="560" cy="430" rx="170" ry="95" fill="url(#steam)" opacity=".75"/>
+    <!-- injector (top) -->
+    <path d="M420 240 L420 385 Q420 418 453 418 L650 418" fill="none" stroke="#ffffff" stroke-width="34" stroke-linecap="round" stroke-linejoin="round"/>
+    <!-- producer (bottom) -->
+    <path d="M372 240 L372 455 Q372 498 415 498 L650 498" fill="none" stroke="#ffc14d" stroke-width="34" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <circle cx="512" cy="430" r="178" fill="none" stroke="#ffffff" stroke-opacity=".9" stroke-width="10"/>
+  <!-- you-are-here GPS dot at the tip -->
+  <circle cx="512" cy="900" r="92" fill="url(#halo)"/>
+  <circle cx="512" cy="900" r="44" fill="#ffffff"/>
+  <circle cx="512" cy="900" r="30" fill="#1a73e8"/>
+</svg>

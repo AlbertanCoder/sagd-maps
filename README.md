@@ -19,6 +19,13 @@ A personal, phone-first GPS map in the style of Google Maps. It shows your live 
 - Roads were traced from imagery. A few gravel roads or closures may be missing or out of date.
 - Satellite imagery is not cached for offline use.
 
+## Beta: real roads (`/beta/`)
+A test copy at `beta/` that leaves the main app alone. It uses the same `data.bin` and passcode.
+- **Real roads:** with signal, the phone downloads OpenStreetMap roads for the lease and keeps them offline. Directions follow those roads instead of the hand-traced ones.
+- **Learns from your drives:** while the app is open and you're driving, it records your GPS trail on the phone. Driven roads turn solid teal and are preferred. Roads that OpenStreetMap is missing get added when you drive them.
+- **Turn-by-turn:** turn calls at real junctions (keep left/right at forks, road names when OpenStreetMap has them), a "then" preview, a step list, and a dotted line for any part with no road.
+- Settings › Roads: switch between Auto, Real roads and the Old map, re-download roads, or clear recorded drives. Road data never leaves the phone.
+
 **Personal aid only. It is not an official emergency plan.** Follow your site's ERP, your supervisor and radio calls.
 
 Map rendering: [MapLibre GL JS](https://maplibre.org) (BSD-3, see `vendor/MAPLIBRE-LICENSE.txt`). Satellite imagery: Esri World Imagery.

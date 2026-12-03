@@ -1187,6 +1187,31 @@ $('saveHere').onclick = async () => {
   $('layers').classList.add('hide');
   saveSpot(me.inSite ? { lat: me.mlat, lng: me.mlng } : { lat: me.tlat, lng: me.tlng }, n);
 };
+/* read coordinates someone pasted: "53.5461, -113.4937", "53.5461 N 113.4937 W", or degrees-minutes-seconds */
+function parseLL(t) {
+  t = String(t || '').trim().toUpperCase().replace(/[()]/g, '');
+  const dms = [...t.matchAll(/(\d+(?:\.\d+)?)\s*°\s*(?:(\d+(?:\.\d+)?)\s*['′]\s*)?(?:(\d+(?:\.\d+)?)\s*["″]\s*)?([NSEW])/g)];
+  let lat, lng;
+  if (dms.length === 2) {
+    for (const m of dms) { const v = (+m[1] + (+m[2] || 0) / 60 + (+m[3] || 0) / 3600) * (/[SW]/.test(m[4]) ? -1 : 1); if (/[NS]/.test(m[4])) lat = v; else lng = v; }
+  } else {
+    const n = t.match(/-?\d+(?:\.\d+)?/g); if (!n || n.length !== 2) return null;
+    lat = +n[0]; lng = +n[1]; if (/S/.test(t)) lat = -Math.abs(lat); if (/W/.test(t)) lng = -Math.abs(lng);
+  }
+  if (!isFinite(lat) || !isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
+  return { lat, lng };
+}
+$('addLL').onclick = async () => {
+  const t = await ask('Add a place', 'Paste or type its coordinates, like 53.5461, -113.4937. It stays on this phone.', true, ''); if (!t) return;
+  let ll = parseLL(t); if (!ll) return toast("Couldn't read those coordinates. They look like 53.5461, -113.4937", 4000);
+  const km = q => Math.hypot(...P(q.lat, q.lng)) / 1000;
+  if (km(ll) > 150 && km({ lat: ll.lat, lng: -ll.lng }) <= 150) ll = { lat: ll.lat, lng: -ll.lng };   // a missing minus sign on the longitude
+  if (km(ll) > 150) return toast(`That is ${Math.round(km(ll))} km from the site. Check the numbers.`, 4000);
+  const n = await ask('Name this place', 'For example Camp.', true, ''); if (!n) return;
+  $('layers').classList.add('hide'); setFollow('off');
+  saveSpot(ll, n);
+  map.easeTo({ center: [ll.lng, ll.lat], zoom: 12, duration: 600 });
+};
 $('roadDl').onclick = () => { if (!navigator.onLine) return toast('No signal. Roads download needs LTE or wifi.'); downloadRoads(true); };
 $('tRoads').onchange = e => { LS.set('tRoads', e.target.checked); drawRoads(); };
 $('tRec').onchange = e => { LS.set('rec', e.target.checked); if (!e.target.checked && rec) endTrack(); };

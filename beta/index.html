@@ -231,6 +231,7 @@ input[type=range]{width:100%;height:40px}
   <h2 style="margin-top:18px">Places</h2>
   <p style="font-size:14px;color:var(--sub);margin:4px 0">Save camp or the gate once and you get directions there and back. Saved places stay on this phone. Roads to them download next time you have signal.</p>
   <button class="btn wide" id="saveHere">Save where I am now</button>
+  <button class="btn wide" id="addLL">Add a place by coordinates</button>
   <h2 style="margin-top:18px">Settings</h2>
   <div class="tog"><span>Driving speed on site roads, for ETA (km/h)<br><small style="color:var(--sub)">Highways use their own speed.</small></span><input type="number" id="speed" min="5" max="100" step="5" style="width:90px;height:44px"></div>
   <div class="tog"><span>Theme</span><select id="theme" style="height:44px;font-size:16px"><option value="auto">Auto (dark at night)</option><option value="light">Light</option><option value="dark">Dark</option></select></div>
@@ -239,7 +240,7 @@ input[type=range]{width:100%;height:40px}
   <button class="btn wide warn" id="lockB">Lock app on this phone</button>
   <p class="foot" id="mapInfo" style="padding:10px 0"></p>
   <div id="gpsDbg"></div>
-  <p class="foot" id="build" style="padding:0 0 4px">Beta build 4 · 3 Dec 2026</p>
+  <p class="foot" id="build" style="padding:0 0 4px">Beta build 5 · 3 Dec 2026</p>
   <button class="btn pri wide" id="layX">Done</button>
 </div></div>
 
@@ -254,7 +255,7 @@ input[type=range]{width:100%;height:40px}
 
 <div id="prompt" class="ov hide"><div class="box">
   <h2 id="pT"></h2><p id="pM"></p>
-  <input type="text" id="pIn" class="hide" maxlength="40">
+  <input type="text" id="pIn" class="hide" maxlength="60">
   <div class="cbtns" style="padding:10px 0"><button class="btn pri" id="pOk">OK</button><button class="btn" id="pNo">Cancel</button></div>
 </div></div>
 

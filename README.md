@@ -20,11 +20,14 @@ A personal, phone-first GPS map in the style of Google Maps. It shows your live 
 - Satellite imagery is not cached for offline use.
 
 ## Beta: real roads (`/beta/`)
-A test copy at `beta/` that leaves the main app alone. It uses the same `data.bin` and passcode.
-- **Real roads:** with signal, the phone downloads OpenStreetMap roads for the lease and keeps them offline. Directions follow those roads instead of the hand-traced ones.
-- **Learns from your drives:** while the app is open and you're driving, it records your GPS trail on the phone. Driven roads turn solid teal and are preferred. Roads that OpenStreetMap is missing get added when you drive them.
-- **Turn-by-turn:** turn calls at real junctions (keep left/right at forks, road names when OpenStreetMap has them), a "then" preview, a step list, and a dotted line for any part with no road.
-- Settings › Roads: switch between Auto, Real roads and the Old map, re-download roads, or clear recorded drives. Road data never leaves the phone.
+A test copy at `beta/` that leaves the main app alone. It uses the same `data.bin` and passcode. On an iPhone, add it to the Home Screen and use that icon: it keeps its own storage, so it asks for the passcode once more.
+- **Real roads:** with signal, the phone downloads OpenStreetMap roads for the lease and keeps them offline. Directions follow those roads instead of the hand-traced ones. One-way roads are respected.
+- **Learns from your drives:** while the app is open and you're driving, it records your GPS trail on the phone. The stretch you drove turns solid teal and is preferred. Roads that OpenStreetMap is missing get added when you drive them. A GPS gap is never bridged with a straight line.
+- **Turn-by-turn:** turn calls at real junctions (keep left/right only at real forks, road names when OpenStreetMap has them), a "then" preview, a step list, an ETA bar, and spoken directions with a mute button.
+- **Honest lines:** solid blue = OpenStreetMap or a road you drove. Dashed blue = the old hand-traced map, unconfirmed (used only when real roads don't reach). Dotted = no road at all.
+- **Places outside the site:** Settings › Places › "Save where I am now" (or long-press the map). Saved places stay on the phone; roads to them download next time there's signal, and you get directions there and back.
+- **Weak signal:** opens from the saved copy after 2.5 s if the network hangs.
+- Settings › Roads: switch between Auto, Real roads and the Old map, re-download roads, or clear recorded drives. Road data and drives never leave the phone. The road download sends only a rounded bounding box to a public OpenStreetMap (Overpass) server.
 
 **Personal aid only. It is not an official emergency plan.** Follow your site's ERP, your supervisor and radio calls.
 

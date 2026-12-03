@@ -358,17 +358,46 @@ function siteBox() {
   const o = D0.meta.overlay, xs = o.map(c => c[0]), ys = o.map(c => c[1]);
   return { w: Math.min(...xs) - 0.03, e: Math.max(...xs) + 0.03, s: Math.min(...ys) - 0.02, n: Math.max(...ys) + 0.02 };
 }
+/* the site box widened to take in places saved outside it (camp, the gate). Places over 150 km away are ignored. */
+let AREA = null;
+function areaBox() {
+  if (AREA) return AREA;
+  const b = siteBox(); b.wide = false;
+  for (const q of pts) {
+    if (q.type !== 'saved' || !isFinite(q.lat) || !isFinite(q.lng) || Math.hypot(q.xy[0], q.xy[1]) > 150000) continue;
+    if (q.lng - 0.02 < b.w) { b.w = q.lng - 0.02; b.wide = true; } if (q.lng + 0.02 > b.e) { b.e = q.lng + 0.02; b.wide = true; }
+    if (q.lat - 0.015 < b.s) { b.s = q.lat - 0.015; b.wide = true; } if (q.lat + 0.015 > b.n) { b.n = q.lat + 0.015; b.wide = true; }
+  }
+  return AREA = b;
+}
+const inBox = (b, lat, lng) => lng > b.w && lng < b.e && lat > b.s && lat < b.n;
+const covers = (big, b) => !!big && big.w <= b.w && big.e >= b.e && big.s <= b.s && big.n >= b.n;
+/* roads need (re)downloading when there are none, they are in the old format, or a saved place lies outside what was downloaded */
+const roadsStale = () => !osm || osm.v !== 2 || !covers(osm.box, roundBox(areaBox()));
+function areaChanged() {
+  AREA = null; if (!D0) return;
+  try { if (map) map.setMaxBounds(mapBounds()); } catch (e) {}
+  if (roadsStale()) { if (navigator.onLine) downloadRoads(false); else toast('Roads to that place will download next time you have signal.', 4000); }
+}
+function mapBounds() {
+  const m = D0.meta.bounds, a = areaBox();
+  return [[Math.min(m[0][0], a.w - 0.05), Math.min(m[0][1], a.s - 0.05)], [Math.max(m[1][0], a.e + 0.05), Math.max(m[1][1], a.n + 0.05)]];
+}
 /* what goes to the road server: the box rounded outward to 0.01° (about 1 km), so the exact map extent is not sent */
 const roundBox = b => ({ w: Math.floor(b.w * 100) / 100, s: Math.floor(b.s * 100) / 100, e: Math.ceil(b.e * 100) / 100, n: Math.ceil(b.n * 100) / 100 });
 const oneWay = t => t.oneway === 'no' ? 0 : (t.oneway === '-1' || t.oneway === 'reverse') ? -1 : (t.oneway === 'yes' || t.oneway === 'true' || t.oneway === '1' || t.junction === 'roundabout' || t.highway === 'motorway') ? 1 : 0;
 async function downloadRoads(manual) {
   if (downloadRoads.busy) return; downloadRoads.busy = true; renderRoadPanel();
-  const b = roundBox(siteBox()), q = `[out:json][timeout:90];way["highway"](${b.s.toFixed(2)},${b.w.toFixed(2)},${b.n.toFixed(2)},${b.e.toFixed(2)});out tags geom;`;
+  // every road inside the site; outside it (the way to camp) only real roads, not bush tracks and trails
+  const bx = b => `(${b.s.toFixed(2)},${b.w.toFixed(2)},${b.n.toFixed(2)},${b.e.toFixed(2)})`;
+  const b = roundBox(siteBox()), a = roundBox(areaBox()), wide = areaBox().wide;
+  const q = wide ? `[out:json][timeout:120];(way["highway"]${bx(b)};way["highway"~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|service|road|living_street)(_link)?$"]${bx(a)};);out tags geom;`
+    : `[out:json][timeout:90];way["highway"]${bx(b)};out tags geom;`;
   let err = '';
   try {
     for (const url of OVERPASS) {
       try {
-        const ac = new AbortController(), to = setTimeout(() => ac.abort(), 75000);
+        const ac = new AbortController(), to = setTimeout(() => ac.abort(), wide ? 110000 : 75000);
         const r = await fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal: ac.signal });
         clearTimeout(to);
         if (!r.ok) { err = 'server said ' + r.status; continue; }
@@ -386,7 +415,7 @@ async function downloadRoads(manual) {
           toast(osm && osm.ways.length ? 'The server returned no roads. Kept the roads already on this phone.' : 'OpenStreetMap returned no roads here. Will try again next time. Your drives will fill them in.', 4000);
           return false;
         }
-        osm = { v: 2, t: Date.now(), ways }; roadErr = '';
+        osm = { v: 2, t: Date.now(), box: a, ways }; roadErr = '';
         rebuildRoads();           // use the roads right away, even if saving them fails
         IDB.set('osm', osm);
         toast(`Real roads downloaded: ${ways.length} roads from OpenStreetMap`, 4000);
@@ -449,7 +478,7 @@ async function loadRoads() {
   } catch (e) { noteErr('load roads', e); }
   rebuildRoads(); pruneTracks();
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});   // ask the phone not to clear roads and drives
-  if (!osm && navigator.onLine) downloadRoads(false);
+  if (roadsStale() && navigator.onLine) downloadRoads(false);
 }
 class Heap { constructor() { this.a = []; } push(k, v) { const a = this.a; a.push([k, v]); let i = a.length - 1; while (i) { const p = (i - 1) >> 1; if (a[p][0] <= a[i][0]) break; [a[p], a[i]] = [a[i], a[p]]; i = p; } }
   pop() { const a = this.a, top = a[0], last = a.pop(); if (a.length) { a[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < a.length && a[l][0] < a[m][0]) m = l; if (r < a.length && a[r][0] < a[m][0]) m = r; if (m === i) break; [a[m], a[i]] = [a[i], a[m]]; i = m; } } return top; } get size() { return this.a.length; } }
@@ -543,7 +572,10 @@ function buildSteps(g, target) {
   const steps = [];
   if (g.c0 > 60) steps.push({ d: 0, icon: 'walk', off: true, len0: g.c0, text: `Get to the road, ${fmtD(g.c0)} ${CARDW[card(brgXY(xy[0], xy[1]))]}` });
   const first = g.nodes.length ? RG.E[g.nodes[0][2]] : null;
-  steps.push({ d: roadA, icon: 'straight', head: true, text: `Head ${CARDW[card(brgXY(at(roadA), at(Math.min(roadZ, roadA + 40))))]}` + (first && first.name ? ` on ${first.name}` : '') });
+  // driving the other way (missed a turn): say so, instead of calling a turn that is now behind you
+  const hb = brgXY(at(roadA), at(Math.min(roadZ, roadA + 40))), hb0 = brgXY(at(roadA), at(Math.min(roadZ, roadA + 12)));
+  const back = !!me && me.course != null && me.speed > 3 && g.c0 < 40 && roadZ - roadA > 15 && Math.abs(wrap(hb0 - me.course)) > 100;
+  steps.push({ d: roadA, icon: back ? 'uturn' : 'straight', head: true, back, text: back ? "Turn around when it's safe" : 'Head ' + CARDW[card(hb)] + (first && first.name ? ` on ${first.name}` : '') });
   for (const [ci, n, inE, outE] of g.nodes) {
     const adj = RG.adj[n]; if (adj.length < 3) continue;
     const d = cum[ci]; if (d < roadA + 5 || d > roadZ - 5) continue;
@@ -630,7 +662,7 @@ function initMap(img) {
       ]
     },
     bounds: [[m.overlay[0][0], m.overlay[2][1]], [m.overlay[1][0], m.overlay[0][1]]],
-    fitBoundsOptions: { padding: 20 }, maxBounds: b, minZoom: 10, maxZoom: SAT_MAXZ,
+    fitBoundsOptions: { padding: 20 }, maxBounds: mapBounds(), minZoom: 8, maxZoom: SAT_MAXZ,
     pitchWithRotate: false, touchPitch: false, dragRotate: true
   });
   map.touchZoomRotate.enableRotation();
@@ -702,7 +734,7 @@ function satFailed(e) {
   satErr = (e && e.error && (e.error.status || e.error.message)) || 'tile error'; satFails++; clearTimeout(satFailed.t); satFailed.t = setTimeout(() => { satFails = 0; }, 15000);
   if (satFails >= 6 && satOK === 0 && !satDown) { satDown = true; if (LS.get('layer', 'auto') === 'auto') { setLayer('auto'); toast('No satellite signal, switched to the site map'); } }
 }
-window.addEventListener('online', () => { satDown = false; satFails = 0; if (ready && LS.get('layer', 'auto') === 'auto') setLayer('auto'); if (D0 && !osm) downloadRoads(false); });
+window.addEventListener('online', () => { satDown = false; satFails = 0; if (ready && LS.get('layer', 'auto') === 'auto') setLayer('auto'); if (D0 && roadsStale()) downloadRoads(false); });
 window.addEventListener('offline', () => { if (ready && LS.get('layer', 'auto') === 'auto') setLayer('auto'); });
 /* ---------- GPS ---------- */
 let gpsWatch = null, lastFixT = 0;
@@ -732,7 +764,8 @@ function onFix(pos) {
   f.xy = P(f.mlat, f.mlng);
   f.tlat = f.mlat - offset[0]; f.tlng = f.mlng - offset[1]; f.txy = P(f.tlat, f.tlng);   // true GPS (smoothed), without the alignment shift
   const ext = D0.meta.overlay;
-  f.inside = f.mlng > ext[0][0] - 0.03 && f.mlng < ext[1][0] + 0.03 && f.mlat > ext[2][1] - 0.02 && f.mlat < ext[0][1] + 0.02;
+  f.inSite = f.mlng > ext[0][0] - 0.03 && f.mlng < ext[1][0] + 0.03 && f.mlat > ext[2][1] - 0.02 && f.mlat < ext[0][1] + 0.02;   // on the site map
+  f.inside = f.inSite || inBox(areaBox(), f.mlat, f.mlng);   // on the site, or on the way to a place you saved (camp)
   let D = null;
   try { f.sn = snap(meXY(f), f.inside ? 6000 : 1500); D = f.sn ? dijkstra(f.sn) : null; } catch (e) { noteErr('route', e); f.sn = null; }
   me = f; lastD = D; lastFixT = Date.now(); fixCount++;
@@ -749,7 +782,7 @@ let fixCount = 0;
 function updDbg() {
   const el = $('gpsDbg'); if (!el) return;
   const lay = `Map: ${LS.get('layer', 'auto')} → ${ready ? effLayer() : '?'} · satellite tiles ok ${satOK}, failed ${satFails}${satErr ? ' (' + satErr + ')' : ''}. `;
-  el.textContent = lay + (me ? `GPS fixes: ${fixCount} · last ${new Date(me.t).toLocaleTimeString()} · ${me.lat.toFixed(5)}, ${me.lng.toFixed(5)} ±${Math.round(me.acc)} m${lastErr ? ' · error: ' + lastErr : ''}` : `No GPS fix yet${lastErr ? ' · error: ' + lastErr : ''}`);
+  el.textContent = lay + (me ? `GPS fixes: ${fixCount} · last ${new Date(me.t).toLocaleTimeString()} · ${me.lat.toFixed(5)}, ${me.lng.toFixed(5)} ±${Math.round(me.acc)} m · speed ${me.speed == null || me.speed < 0 ? 'not reported' : me.speed.toFixed(1) + ' m/s'}${rec ? ' · recording' : ''}${lastErr ? ' · error: ' + lastErr : ''}` : `No GPS fix yet${lastErr ? ' · error: ' + lastErr : ''}`);
 }
 let headingFromCourse = false, hvx = 0, hvy = 1;
 function startCompass() {
@@ -875,7 +908,10 @@ function renderNear() {
   el.classList.remove('hide');
   let h = '';
   if (!me) h = `<div class="sh-h">Nearest assembly areas and muster points appear here once GPS finds you.</div><div class="cbtns"><button class="btn pri" id="gpsGo">Turn on location</button></div>`;
-  else if (!me.inside) h = `<div class="sh-h">You're outside the map area (${fmtD(dist(me.xy, P(D0.meta.center[1], D0.meta.center[0])))} from the site centre).</div>`;
+  else if (!me.inSite) {
+    h = `<div class="sh-h">You're outside the site map (${fmtD(dist(me.xy, P(D0.meta.center[1], D0.meta.center[0])))} from the site centre).${me.inside ? ' Search a pad or pick a saved place for directions.' : ''}</div>`;
+    pts.filter(q => q.type === 'saved').slice(0, 4).forEach(q => { h += rowHTML(q, roadInfo(q)); });
+  }
   else {
     const e = ranked('eaa', nearOpen ? 3 : 1), m = ranked('mp', nearOpen ? 3 : 1);
     if (!nearOpen) {
@@ -948,11 +984,42 @@ function saveSpot(p, name) {
   s.xy = P(s.lat, s.lng); s.sn = snap(s.xy); pts.push(s); persistSaved(); makeMarkers();
   sel = null; select(pts[pts.length - 1]); toast('Saved');
 }
-function persistSaved() { LS.set('saved', pts.filter(p => p.type === 'saved').map(({ id, name, lat, lng }) => ({ id, name, lat, lng }))); }
+function persistSaved() { LS.set('saved', pts.filter(p => p.type === 'saved').map(({ id, name, lat, lng }) => ({ id, name, lat, lng }))); areaChanged(); }
+
+/* ---------- voice directions (the phone's own speech, nothing is sent anywhere) ---------- */
+const VOICE = 'speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined';
+let spoke = { key: '', stage: 0 };
+function say(text, now) {
+  if (!VOICE || !LS.get('voice', true) || !text) return;
+  text = text.replace(/(\d) m\b/g, '$1 metres').replace(/(\d) km\b/g, '$1 kilometres');
+  try { if (now) speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = 'en-CA'; speechSynthesis.speak(u); } catch (e) {}
+}
+/* iPhone only lets a page speak after a tap: say a silent word inside the tap that starts directions */
+function primeVoice() { if (!VOICE || !LS.get('voice', true)) return; try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch (e) {} }
+const sayD = m => m >= 950 ? `${String(Math.round(m / 100) / 10).replace(/\.0$/, '')} kilometres` : `${Math.max(50, Math.round(m / 50) * 50)} metres`;
+/* each turn is spoken up to three times: when it first comes up (if far), at about 300 m, and at the turn */
+function speakNav(S, d, p, fresh) {
+  if (!VOICE || !LS.get('voice', true)) return;
+  if (d < 40) { if (spoke.key !== 'arrived') { spoke = { key: 'arrived', stage: 3 }; say(`You have arrived at ${p.name}`, true); } return; }
+  if (!S) { if (fresh) say(`No road found to ${p.name}. It is ${sayD(d)} away in a straight line.`); return; }
+  if (fresh) { const hd = S.steps.find(x => x.head); say(`Directions to ${p.name}, ${sayD(d)}. ${hd ? hd.text + '.' : ''}`, true); }
+  const cur = S.steps[curStep(S)];
+  const key = !cur || cur.arrive ? 'dest' : cur.off ? 'off' + (cur.arrive ? '' : cur.icon + (cur.len0 ? 'a' : 'z')) : cur.text + '|' + (cur.at ? Math.round(cur.at[0] / 30) + ',' + Math.round(cur.at[1] / 30) : '');
+  if (key !== spoke.key) spoke = { key, stage: 0 };
+  if (key === 'dest') { if (d <= 300 && spoke.stage < 2) { spoke.stage = 2; say(`In ${sayD(d)}, you will arrive at ${p.name}`); } return; }
+  const dd = cur.off && cur.len0 ? cur.len0 : cur.d, stage = dd <= 45 ? 3 : dd <= 320 ? 2 : 1;
+  if (stage <= spoke.stage) return;
+  spoke.stage = stage;
+  if (cur.off && cur.len0) { spoke.stage = 3; say(cur.text); return; }                                   // getting to the road: said once
+  if (cur.off) { if (stage >= 2) say(stage === 3 ? cur.text : `In ${sayD(dd)}, the ${lc(cur.text)}`); return; }   // the road ends before the target
+  say(stage === 3 ? cur.text : `In ${sayD(dd)}, ${lc(cur.text)}`, stage === 3);
+}
+function voiceBtn() { const b = $('voiceB'); if (!b) return; const on = VOICE && LS.get('voice', true); b.classList.toggle('off', !on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); b.setAttribute('aria-label', on ? 'Voice on. Tap to mute' : 'Voice off. Tap to turn on'); b.classList.toggle('hide', !VOICE); }
 
 /* ---------- directions ---------- */
 async function startNav(p) {
   if (!me) { toast('Turn on location first'); startGPS(); return; }
+  primeVoice(); spoke = { key: '', stage: 0 }; voiceBtn();
   navTarget = p; $('nav').classList.remove('hide'); $('navBar').classList.remove('hide'); $('navSos').classList.remove('hide'); document.documentElement.classList.add('navving'); $('banner').classList.add('hide'); $('top').classList.add('hide'); $('results').classList.add('hide');
   closeCard(); $('sheet').classList.add('hide'); sizeSheet(); setFollow('off');
   try { if ('wakeLock' in navigator) wake = await navigator.wakeLock.request('screen'); } catch (e) { wake = null; }
@@ -987,7 +1054,7 @@ function updateNav(fit) {
     const k = curStep(S), cur = S.steps[k];
     if (!cur || cur.arrive) { big = fmtD(d); small = `Continue to ${p.name}`; icon = 'straight'; }
     else {
-      icon = cur.icon; big = cur.off && cur.len0 ? fmtD(cur.len0) : cur.d < 25 ? 'Now' : fmtD(cur.d); small = cur.text;
+      icon = cur.icon; big = cur.back ? 'Turn around' : cur.off && cur.len0 ? fmtD(cur.len0) : cur.d < 25 ? 'Now' : fmtD(cur.d); small = cur.text;
       const nx = S.steps[k + 1]; if (nx && nx.d - cur.d < 400) then = nx;
     }
   }
@@ -999,6 +1066,7 @@ function updateNav(fit) {
   $('navSub').textContent = `${fmtD(d)}${i.road == null ? ' straight line' : unconf ? ' · old map, unconfirmed' : ''} · arrive ${arr.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
   if (!$('steps').classList.contains('hide')) renderSteps();
   sizeSheet();
+  try { speakNav(S, d, p, fit === true); } catch (e) { noteErr('voice', e); }
   if (fit) {
     const bb = coords.reduce((b, c) => [[Math.min(b[0][0], c[0]), Math.min(b[0][1], c[1])], [Math.max(b[1][0], c[0]), Math.max(b[1][1], c[1])]], [[180, 90], [-180, -90]]);
     map.fitBounds(bb, { padding: { top: $('nav').offsetHeight + 20, bottom: navBarH() + 30, left: 40, right: 40 }, maxZoom: 16, bearing: 0, duration: 600 });
@@ -1008,7 +1076,7 @@ function updateNav(fit) {
 }
 const navBarH = () => (navTarget && $('navBar').offsetHeight) || 0;
 /* the step to show now: getting to the road comes first when you are well off it, otherwise the next turn */
-const curStep = S => S.steps[0].off && S.steps[0].len0 > 60 ? 0 : S.steps.findIndex(s => !s.head && s.d > 8);
+const curStep = S => { if (S.steps[0].off && S.steps[0].len0 > 60) return 0; const b = S.steps.findIndex(s => s.back); return b >= 0 ? b : S.steps.findIndex(s => !s.head && s.d > 8); };
 function renderSteps() {
   const S = navSteps, p = navTarget; if (!p) return;
   $('stepsT').textContent = `Steps to ${p.name}`;
@@ -1023,15 +1091,17 @@ function endNav() {
   navTarget = null; navSteps = null; $('nav').classList.add('hide'); $('navBar').classList.add('hide'); $('navSos').classList.add('hide'); document.documentElement.classList.remove('navving'); $('steps').classList.add('hide'); $('top').classList.remove('hide'); $('sheet').classList.remove('hide'); banner(bannerMsg);
   if (follow === 'nav') setFollow('follow');
   map.easeTo({ padding: { top: 0, bottom: 0, left: 0, right: 0 }, bearing: 0, duration: 500 });
+  try { if (VOICE) speechSynthesis.cancel(); } catch (e) {}
   src('route').setData(fc([])); src('routeX').setData(fc([])); if (wake) { wake.release().catch(() => {}); wake = null; }
   sizeSheet(); renderNear();
 }
 $('navx').onclick = endNav;
+$('voiceB').onclick = () => { const on = !LS.get('voice', true); LS.set('voice', on); voiceBtn(); if (on) { spoke = { key: '', stage: 0 }; say('Voice directions on', true); } else { try { speechSynthesis.cancel(); } catch (e) {} } toast(on ? 'Voice on' : 'Voice off'); };
 document.addEventListener('visibilitychange', async () => { if (navTarget && document.visibilityState === 'visible' && 'wakeLock' in navigator) { try { wake = await navigator.wakeLock.request('screen'); } catch (e) {} } });
 
 /* nearest lines (dashed, along roads) */
 function drawNearLines() {
-  if (!map || !me || !me.inside || navTarget) { src('near').setData(fc([])); return; }
+  if (!map || !me || !me.inSite || navTarget) { src('near').setData(fc([])); return; }
   const f = [];
   for (const [type, col] of [['eaa', '#f29900'], ['mp', '#d93025']]) {
     const top = ranked(type, 1)[0]; if (!top) continue;
@@ -1107,6 +1177,12 @@ function renderRoadPanel() {
   $('tRoads').checked = LS.get('tRoads', true); $('tRec').checked = LS.get('rec', true);
 }
 document.querySelectorAll('#roadSeg button').forEach(b => b.onclick = () => { LS.set('roadSrc', b.dataset.r); rebuildRoads(); toast(roadMode === 'real' ? 'Directions now use real roads' : 'Directions now use the old traced map'); });
+$('saveHere').onclick = async () => {
+  if (!me) return toast('Need a GPS fix first');
+  const n = await ask('Save this place', 'Name it (for example Camp). It stays on this phone.', true, ''); if (!n) return;
+  $('layers').classList.add('hide');
+  saveSpot(me.inSite ? { lat: me.mlat, lng: me.mlng } : { lat: me.tlat, lng: me.tlng }, n);
+};
 $('roadDl').onclick = () => { if (!navigator.onLine) return toast('No signal. Roads download needs LTE or wifi.'); downloadRoads(true); };
 $('tRoads').onchange = e => { LS.set('tRoads', e.target.checked); drawRoads(); };
 $('tRec').onchange = e => { LS.set('rec', e.target.checked); if (!e.target.checked && rec) endTrack(); };
@@ -1117,11 +1193,10 @@ function renderSOS() {
   const el = $('sosRead');
   if (!me) { el.innerHTML = 'Getting your GPS location…<br><span style="font-size:15px">If this takes long, tell dispatch the nearest pad or muster point sign you can see.</span>'; return; }
   let h = '';
-  if (me.inside) {
+  if (me.inSite) {
     const pads = pts.filter(p => p.type === 'pad' || p.type === 'hub' || p.type === 'fac');
     let np = null, nd = Infinity; pads.forEach(p => { const d = dist(me.xy, p.xy); if (d < nd) { nd = d; np = p; } });
-    const b = bearing(np.lat, np.lng, me.mlat, me.mlng);
-    h += nd < 60 ? `<b>At ${esc(np.name)}</b>` : `<b>About ${fmtD(nd)} ${card(b)} of ${esc(np.name)}</b>`;
+    if (np) { const b = bearing(np.lat, np.lng, me.mlat, me.mlng); h += nd < 60 ? `<b>At ${esc(np.name)}</b>` : `<b>About ${fmtD(nd)} ${card(b)} of ${esc(np.name)}</b>`; }
     if (me.sn && me.sn.d < 30) h += '<br>On the lease road';
     const e = ranked('eaa', 1)[0], m = ranked('mp', 1)[0];
     if (m) h += `<br>Nearest muster point: ${esc(m.p.code)} (${fmtD(m.i.road ?? m.i.straight)})`;

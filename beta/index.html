@@ -64,6 +64,8 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .dark #navBar .eta{color:#81c995}
 #navBar .nsub{font-size:14px;color:var(--sub)}
 #navBar .btn{height:48px;padding:0 16px}
+#navBar .eta{white-space:nowrap}
+#navG{background:var(--blue);color:#fff;border-color:var(--blue)}
 #voiceB{padding:0 12px!important;color:var(--blue)}
 #voiceB .mute{display:none}
 #voiceB.off{color:var(--sub)}
@@ -100,6 +102,7 @@ label.tog{cursor:pointer}
 .cbtns{display:flex;gap:10px;padding:8px 16px 6px;flex-wrap:wrap}
 .btn{height:52px;padding:0 20px;border-radius:26px;font-weight:700;display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--card)}
 .btn.pri{background:var(--blue);color:#fff;border-color:var(--blue)}
+a.btn{text-decoration:none;color:var(--ink)}
 .btn.warn{color:var(--red)}
 .cx{position:absolute;right:10px;top:8px;width:48px;height:48px;border-radius:24px;background:var(--chip);font-size:22px}
 #card{position:relative}
@@ -136,9 +139,10 @@ input[type=range]{width:100%;height:40px}
 .m-pin{width:26px;height:30px}.m-pin .shape{width:26px;height:26px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:var(--red);border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.5)}
 .star::after{content:"★";position:absolute;right:-12px;top:-12px;color:#f9ab00;font-size:18px;text-shadow:0 0 2px #000}
 .sel{outline:4px solid var(--blue);outline-offset:2px}
-.z-lo .m-eaa{width:14px;height:14px;font-size:0;border-width:2px}
+.z-lo .m-eaa{width:9px;height:9px;font-size:0;border-width:2px}
+.z-far .m-eaa,.z-far .m-mp,.z-far .m-lbl{display:none}
 .z-lo .m-mp .lb{display:none}
-.z-lo .m-mp .tri{border-left-width:8px;border-right-width:8px;border-bottom-width:14px}
+.z-lo .m-mp .tri{border-left-width:5px;border-right-width:5px;border-bottom-width:9px}
 .lbl-off .m-lbl{display:none}
 .off-eaa .m-eaa,.off-mp .m-mp,.off-saved .m-saved{display:none}
 #me{width:22px;height:22px;position:absolute;pointer-events:none}
@@ -185,7 +189,7 @@ input[type=range]{width:100%;height:40px}
 
 <div id="banner" class="hide"></div>
 <div id="nav" class="hide"><div class="turn"><svg class="tarr" id="navArr" viewBox="0 0 24 24"><path id="navArrP" d="M12 3l6 7h-4v11h-4V10H6z" fill="#fff"/></svg><div style="min-width:0"><div class="big" id="navd"></div><div class="sm" id="navs"></div></div></div><div id="navThen" class="hide"></div></div>
-<div id="navBar" class="hide"><div style="flex:1;min-width:0"><div class="eta" id="navEta"></div><div class="nsub" id="navSub"></div></div><button class="btn" id="voiceB" aria-label="Voice on. Tap to mute"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path class="on" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path class="mute" d="M16 9l5 6M21 9l-5 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button><button class="btn" id="stepsB">Steps</button><button class="btn" id="navx">End</button></div>
+<div id="navBar" class="hide"><div style="flex:1;min-width:0"><div class="eta" id="navEta"></div><div class="nsub" id="navSub"></div></div><button class="btn" id="voiceB" aria-label="Voice on. Tap to mute"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path class="on" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path class="mute" d="M16 9l5 6M21 9l-5 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button><a class="btn hide" id="navG" target="_blank" rel="noopener">Google Maps</a><button class="btn" id="stepsB">Steps</button><button class="btn" id="navx">End</button></div>
 <button id="navSos" class="hide" aria-label="Emergency">SOS</button>
 <div id="recPill" class="hide" role="status"><i></i><span id="recT">Recording road</span></div>
 <div id="toast" class="hide"></div>
@@ -228,6 +232,8 @@ input[type=range]{width:100%;height:40px}
   <label class="tog"><span>Show roads on the map</span><input type="checkbox" id="tRoads" checked></label>
   <label class="tog"><span>Record roads while driving<br><small style="color:var(--sub)">Stays on this phone. Keep the app open while you drive.</small></span><input type="checkbox" id="tRec" checked></label>
   <button class="btn wide warn" id="recClr">Clear recorded drives</button>
+  <button class="btn wide" id="roadRep">Copy road report (for Claude)</button>
+  <button class="btn wide" id="roadShare">Share road data file (for Claude)</button>
   <h2 style="margin-top:18px">Places</h2>
   <p style="font-size:14px;color:var(--sub);margin:4px 0">Save camp or the gate once and you get directions there and back. Saved places stay on this phone. Roads to them download next time you have signal.</p>
   <button class="btn wide" id="saveHere">Save where I am now</button>
@@ -240,7 +246,7 @@ input[type=range]{width:100%;height:40px}
   <button class="btn wide warn" id="lockB">Lock app on this phone</button>
   <p class="foot" id="mapInfo" style="padding:10px 0"></p>
   <div id="gpsDbg"></div>
-  <p class="foot" id="build" style="padding:0 0 4px">Beta build 5 · 3 Dec 2026</p>
+  <p class="foot" id="build" style="padding:0 0 4px">Beta build 6 · 3 Dec 2026</p>
   <button class="btn pri wide" id="layX">Done</button>
 </div></div>
 

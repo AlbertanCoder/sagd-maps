@@ -370,6 +370,9 @@ function areaBox() {
     if (q.lng - 0.02 < b.w) { b.w = q.lng - 0.02; b.wide = true; } if (q.lng + 0.02 > b.e) { b.e = q.lng + 0.02; b.wide = true; }
     if (q.lat - 0.015 < b.s) { b.s = q.lat - 0.015; b.wide = true; } if (q.lat + 0.015 > b.n) { b.n = q.lat + 0.015; b.wide = true; }
   }
+  // roads between the site and a far place swing well outside a tight box around the two ends (a highway can dip 10 km south).
+  // Take a margin of a quarter of the span, at least about 11 km, so the connecting road is downloaded too.
+  if (b.wide) { const py = Math.max(0.1, 0.25 * (b.n - b.s)), px = Math.max(0.18, 0.25 * (b.e - b.w)); b.s -= py; b.n += py; b.w -= px; b.e += px; }
   return AREA = b;
 }
 const inBox = (b, lat, lng) => lng > b.w && lng < b.e && lat > b.s && lat < b.n;
@@ -693,7 +696,7 @@ function effLayer() { const l = LS.get('layer', 'auto'); if (l !== 'auto') retur
 const SITE_MAXZ = 15.5, SAT_MAXZ = 18.4;
 function zoomClass() {
   const z = map.getZoom(), el = map.getContainer();
-  el.classList.toggle('z-lo', z < 12.6);
+  el.classList.toggle('z-lo', z < 12.6); el.classList.toggle('z-far', z < 11.3);
   el.classList.toggle('lbl-off', !(effLayer() !== 'site' && LS.get('tLbl', true) && z >= 13));
 }
 
@@ -937,6 +940,7 @@ function renderNear() {
 }
 $('sheet').addEventListener('click', ev => { if (ev.target.closest('.row,button,input')) return; if (!$('card').classList.contains('hide')) return; nearOpen = !nearOpen; renderNear(); });
 
+const gmaps = p => `https://www.google.com/maps/dir/?api=1&destination=${p.lat.toFixed(6)},${p.lng.toFixed(6)}&travelmode=driving`;
 /* ---------- place card ---------- */
 function select(p, fly) {
   if (sel && sel.el) sel.el.classList.remove('sel');
@@ -958,6 +962,8 @@ function renderCard() {
   if (p.type === 'eaa' || p.type === 'mp') sub += ' · position ±50–150 m';
   let dline = me ? (i.road != null ? `<b>${roadWords(i)}</b> · about ${etaOf(i)}<br><span style="color:var(--sub)">${fmtD(i.straight)} straight line, ${card(i.b)}</span>` : `<b>${fmtD(i.straight)}</b> straight line, ${card(i.b)}`) : '<span style="color:var(--sub)">Turn on location to see distance.</span>';
   let btns = `<button class="btn pri" id="cDir">➤ Directions</button>`;
+  // hand the exact spot to Google Maps, which knows the roads; opens the Google Maps app if it is installed
+  btns += `<a class="btn" id="cG" target="_blank" rel="noopener" href="${gmaps(p)}">Google Maps</a>`;
   if (p.type === 'eaa' || p.type === 'mp') btns += `<button class="btn" id="cAs">${assigned === p.id ? '★ Unpin assigned' : '☆ My assigned point'}</button>`;
   if (p.type === 'pin') btns += `<button class="btn" id="cSave">Save spot</button>`;
   if (p.type === 'saved') btns += `<button class="btn" id="cRen">Rename</button><button class="btn warn" id="cDel">Delete</button>`;
@@ -1053,7 +1059,7 @@ function updateNav(fit) {
   navBrg = S ? S.startBrg : bearing(me.mlat, me.mlng, p.lat, p.lng);
   let icon = 'straight', big, small, then = null;
   if (d < 40) { icon = 'arrive'; big = 'Arrived'; small = p.name; }
-  else if (!S) { big = fmtD(d); small = `Straight line to ${p.name}. No known road here.`; }
+  else if (!S) { big = fmtD(d); small = `No road route to ${p.name} in this app yet. Straight-line distance shown. Try Google Maps.`; }
   else {
     const k = curStep(S), cur = S.steps[k];
     if (!cur || cur.arrive) { big = fmtD(d); small = `Continue to ${p.name}`; icon = 'straight'; }
@@ -1066,8 +1072,9 @@ function updateNav(fit) {
   const th = $('navThen');
   if (then) { th.innerHTML = `Then ${icoSVG(then.icon, '#fff')} <span>${esc(lc(then.text))}</span>`; th.classList.remove('hide'); } else th.classList.add('hide');
   const sec = i.r && isFinite(i.r.secs) ? i.r.secs : d / ((+LS.get('speed', 30) || 30) / 3.6), arr = new Date(Date.now() + sec * 1000);
-  $('navEta').textContent = d < 40 ? 'Arrived' : fmtS(sec);
-  $('navSub').textContent = `${fmtD(d)}${i.road == null ? ' straight line' : unconf ? ' · old map, unconfirmed' : ''} · arrive ${arr.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+  $('navEta').textContent = d < 40 ? 'Arrived' : S ? fmtS(sec) : fmtD(d);
+  $('navG').href = gmaps(p); $('navG').classList.toggle('hide', !!S); $('stepsB').classList.toggle('hide', !S);
+  $('navSub').textContent = S ? `${fmtD(d)}${unconf ? ' · old map, unconfirmed' : ''} · arrive ${arr.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : 'straight line · no road route';
   if (!$('steps').classList.contains('hide')) renderSteps();
   sizeSheet();
   try { speakNav(S, d, p, fit === true); } catch (e) { noteErr('voice', e); }
@@ -1211,6 +1218,40 @@ $('addLL').onclick = async () => {
   $('layers').classList.add('hide'); setFollow('off');
   saveSpot(ll, n);
   map.easeTo({ center: [ll.lng, ll.lat], zoom: 12, duration: 600 });
+};
+const BUILD = 'beta build 6';
+function roadReport() {
+  const G = RG_REAL, L = [`SAGD Maps ${BUILD} · ${new Date().toISOString().slice(0, 16)}`, `mode ${roadMode} (setting ${LS.get('roadSrc', 'auto')})`];
+  if (!osm) L.push('OpenStreetMap roads: none downloaded' + (roadErr ? ` (last error: ${roadErr})` : ''));
+  else { const h = {}; let ow = 0, no = 0, np = 0; osm.ways.forEach(w => { h[w.h] = (h[w.h] || 0) + 1; if (w.o) ow++; if (w.a === "no") no++; np += w.p.length; });
+    L.push(`OSM: ${osm.ways.length} ways, ${np} points, v${osm.v || 1}, downloaded ${new Date(osm.t).toISOString().slice(0, 16)}`, `box ${osm.box ? [osm.box.s, osm.box.w, osm.box.n, osm.box.e].join(',') : 'site only'}`, 'types ' + Object.entries(h).sort((a, b) => b[1] - a[1]).map(([k, v]) => k + ':' + v).join(' '), `one-way ${ow}, no-access ${no}`); }
+  L.push(`old map ${RG_OLD ? Math.round(RG_OLD.km) : 0} km · drives ${tracks.length}`);
+  if (G && G.E.length) {
+    // groups of roads that join up; two places in different groups have no road route between them
+    const par = Array.from({ length: G.N }, (_, i) => i), find = x => { while (par[x] !== x) x = par[x] = par[par[x]]; return x; };
+    G.E.forEach(e => { par[find(e.a)] = find(e.b); });
+    const km = new Map(); G.E.forEach(e => { const c = find(e.a); km.set(c, (km.get(c) || 0) + e.len / 1000); });
+    const top = [...km.entries()].sort((a, b) => b[1] - a[1]), rank = new Map(top.map(([c], i) => [c, i + 1]));
+    L.push(`real graph: ${G.N} nodes, ${G.E.length} edges, ${Math.round(G.km)} km (${G.drvKm.toFixed(1)} driven, ${G.newKm.toFixed(1)} new)`, `groups ${top.length}: ` + top.slice(0, 6).map(([, v], i) => `#${i + 1} ${Math.round(v)} km`).join(', '));
+    const where = (label, xy, lat, lng) => { const sn = snap(xy, 20000, G); if (!sn) return L.push(`${label}: no road within 20 km`), null; const c = rank.get(find(G.E[sn.ei].a)); L.push(`${label}: ${lat.toFixed(4)},${lng.toFixed(4)} · nearest road ${Math.round(sn.d)} m (${G.E[sn.ei].src}${G.E[sn.ei].name ? ' "' + G.E[sn.ei].name + '"' : ''}) · group #${c}`); return sn; };
+    let D = null; if (me) { const sn = where(`me ±${Math.round(me.acc)}m`, me.txy, me.tlat, me.tlng); if (sn) D = dijkstra(sn, G); } else L.push('me: no GPS fix');
+    pts.filter(q => q.type === 'saved').forEach((q, i) => { const sn = where(`saved ${i + 1}`, q.xy, q.lat, q.lng); if (sn && D) { const r = routeTo(D, sn); L.push(`  route from me: ${r ? (r.real / 1000).toFixed(1) + ' km, ' + fmtS(r.secs) : 'NONE'}`); } });
+    const c = pts.filter(q => q.type !== 'saved' && q.type !== 'pin'), far = c.filter(q => { const sn = snap(q.xy, 6000, G); return !sn || sn.d > 150; }).length;
+    L.push(`site points ${c.length}: ${far} are more than 150 m from any real road`);
+  } else L.push('real graph: empty');
+  return L.join('\n');
+}
+$('roadRep').onclick = async () => { const t = roadReport(); try { await navigator.clipboard.writeText(t); toast('Road report copied. Paste it into your chat with Claude.', 4000); } catch (e) { $('layers').classList.add('hide'); ask('Road report', t, false); } };
+/* the downloaded road data is public OpenStreetMap data: share it as a file so problems can be reproduced exactly */
+$('roadShare').onclick = async () => {
+  if (!osm) return toast('No roads downloaded yet.');
+  try {
+    const raw = new Blob([JSON.stringify({ build: BUILD, box: osm.box || null, t: osm.t, ways: osm.ways })]);
+    const gz = 'CompressionStream' in window ? await new Response(raw.stream().pipeThrough(new CompressionStream('gzip'))).blob() : raw;
+    const f = new File([gz], gz === raw ? 'sagd-roads.json' : 'sagd-roads.json.gz', { type: 'application/octet-stream' });
+    if (navigator.canShare && navigator.canShare({ files: [f] })) await navigator.share({ files: [f], title: 'SAGD Maps road data' });
+    else { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); }
+  } catch (e) { if (e && e.name !== 'AbortError') toast('Could not share the file: ' + (e.message || e), 4000); }
 };
 $('roadDl').onclick = () => { if (!navigator.onLine) return toast('No signal. Roads download needs LTE or wifi.'); downloadRoads(true); };
 $('tRoads').onchange = e => { LS.set('tRoads', e.target.checked); drawRoads(); };

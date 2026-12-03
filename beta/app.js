@@ -66,21 +66,27 @@ function header(buf) {
   return { iters: new DataView(buf.buffer, buf.byteOffset).getUint32(4), salt: buf.slice(8, 24) };
 }
 async function unlock() {
-  let buf;
-  try { buf = await fetchBin(); } catch (e) { $('lockE').textContent = 'Could not load map data. Open once with signal or wifi.'; return; }
-  const saved = LS.get('key', null);
+  let buf, h, damaged = false;
+  try { buf = await fetchBin(); h = header(buf); } catch (e) { $('lockE').textContent = 'Could not load map data. Open once with signal or wifi.'; return; }
+  const saved = LS.get('key', null), salt = b64.enc(h.salt);
   if (saved) {
-    try { return boot(await decrypt(buf, b64.dec(saved))); } catch (e) { LS.del('key'); }
+    try { const res = await decrypt(buf, b64.dec(saved)); LS.set('keySalt', salt); return boot(res); }
+    catch (e) {
+      // same map file as the key was made for, but it won't open: the download is damaged. Keep the key and say so.
+      if (LS.get('keySalt', null) === salt) damaged = true;
+      else { LS.del('key'); LS.del('keySalt'); }   // a new map file: the old key no longer fits
+    }
   }
   $('lock').classList.remove('hide'); $('pass').focus();
+  if (damaged) $('lockE').textContent = "The map file didn't download properly. Close the app and try again with signal.";
   $('lockF').onsubmit = async ev => {
     ev.preventDefault();
     const p = $('pass').value; if (!norm(p)) return;
     $('lockGo').textContent = 'Unlocking…'; $('lockE').textContent = '';
     try {
-      const h = header(buf), raw = await deriveRaw(p, h.salt, h.iters);
+      const raw = await deriveRaw(p, h.salt, h.iters);
       const res = await decrypt(buf, raw);
-      LS.set('key', b64.enc(raw)); boot(res);
+      LS.set('key', b64.enc(raw)); LS.set('keySalt', salt); boot(res);
     } catch (e) { $('lockE').textContent = "That passcode didn't work. Check the words and try again."; }
     $('lockGo').textContent = 'Unlock';
   };

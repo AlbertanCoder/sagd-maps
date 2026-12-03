@@ -64,7 +64,12 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .dark #navBar .eta{color:#81c995}
 #navBar .nsub{font-size:14px;color:var(--sub)}
 #navBar .btn{height:48px;padding:0 16px}
-#navx{background:var(--red);color:#fff;border-color:var(--red)}
+#navx{color:var(--red);border-color:var(--red)}
+#navSos{position:fixed;left:12px;top:calc(var(--nav-h,90px) + 10px);z-index:6;width:64px;height:56px;border-radius:28px;background:var(--red);color:#fff;font-weight:800;letter-spacing:.5px;box-shadow:var(--sh);font-size:17px}
+.navving #layb{top:calc(var(--nav-h,90px) + 10px)}
+.navving #cmpb{top:calc(var(--nav-h,90px) + 76px)}
+.navving #locb{bottom:calc(var(--sheet-h,90px) + 14px)}
+label.tog{cursor:pointer}
 .step .sic{flex:none;width:34px;display:grid;place-items:center;color:var(--ink)}
 .step.cur{background:rgba(26,115,232,.12)}
 .step.done{opacity:.5}
@@ -176,6 +181,7 @@ input[type=range]{width:100%;height:40px}
 <div id="banner" class="hide"></div>
 <div id="nav" class="hide"><div class="turn"><svg class="tarr" id="navArr" viewBox="0 0 24 24"><path id="navArrP" d="M12 3l6 7h-4v11h-4V10H6z" fill="#fff"/></svg><div style="min-width:0"><div class="big" id="navd"></div><div class="sm" id="navs"></div></div></div><div id="navThen" class="hide"></div></div>
 <div id="navBar" class="hide"><div style="flex:1;min-width:0"><div class="eta" id="navEta"></div><div class="nsub" id="navSub"></div></div><button class="btn" id="stepsB">Steps</button><button class="btn" id="navx">End</button></div>
+<button id="navSos" class="hide" aria-label="Emergency">SOS</button>
 <div id="recPill" class="hide" role="status"><i></i><span id="recT">Recording road</span></div>
 <div id="toast" class="hide"></div>
 
@@ -205,17 +211,17 @@ input[type=range]{width:100%;height:40px}
   <div class="seg" id="laySeg"><button data-l="auto">Auto</button><button data-l="sat">Satellite</button><button data-l="site">Site map</button><button data-l="both">Both</button></div>
   <div id="blendRow"><div style="display:flex;justify-content:space-between;font-size:14px;color:var(--sub)"><span>Satellite</span><span>Site map</span></div><input type="range" id="blend" min="0" max="100" value="60"></div>
   <p id="satNote" style="font-size:13px;color:var(--sub)">Auto: sharp satellite when you have signal, the site map when you don't. The site map is a phone photo, so it gets blurry when zoomed in.</p>
-  <div class="tog"><span>Assembly areas</span><input type="checkbox" id="tEaa" checked></div>
-  <div class="tog"><span>Muster points</span><input type="checkbox" id="tMp" checked></div>
-  <div class="tog"><span>Pad labels on satellite</span><input type="checkbox" id="tLbl" checked></div>
-  <div class="tog"><span>My saved spots</span><input type="checkbox" id="tSaved" checked></div>
+  <label class="tog"><span>Assembly areas</span><input type="checkbox" id="tEaa" checked></label>
+  <label class="tog"><span>Muster points</span><input type="checkbox" id="tMp" checked></label>
+  <label class="tog"><span>Pad labels on satellite</span><input type="checkbox" id="tLbl" checked></label>
+  <label class="tog"><span>My saved spots</span><input type="checkbox" id="tSaved" checked></label>
   <h2 style="margin-top:18px">Roads</h2>
   <div class="seg" id="roadSeg"><button data-r="auto">Auto</button><button data-r="real">Real roads</button><button data-r="old">Old map</button></div>
   <p id="roadInfo" style="font-size:14px;color:var(--sub);line-height:1.45"></p>
   <div class="legend"><span><svg width="26" height="6" aria-hidden="true"><path d="M1 3h24" stroke="#19c3a6" stroke-width="5" stroke-linecap="round"/></svg>Driven, trusted</span><span><svg width="26" height="6" aria-hidden="true"><path d="M0 3h26" stroke="#9aa0a6" stroke-width="3" stroke-dasharray="5 4"/></svg>OpenStreetMap, not driven yet</span></div>
   <button class="btn wide" id="roadDl">Download real roads (needs signal)</button>
-  <div class="tog"><span>Show roads on the map</span><input type="checkbox" id="tRoads" checked></div>
-  <div class="tog"><span>Record roads while driving<br><small style="color:var(--sub)">Stays on this phone. Keep the app open while you drive.</small></span><input type="checkbox" id="tRec" checked></div>
+  <label class="tog"><span>Show roads on the map</span><input type="checkbox" id="tRoads" checked></label>
+  <label class="tog"><span>Record roads while driving<br><small style="color:var(--sub)">Stays on this phone. Keep the app open while you drive.</small></span><input type="checkbox" id="tRec" checked></label>
   <button class="btn wide warn" id="recClr">Clear recorded drives</button>
   <h2 style="margin-top:18px">Settings</h2>
   <div class="tog"><span>Driving speed for ETA (km/h)</span><input type="number" id="speed" min="5" max="100" step="5" style="width:90px;height:44px"></div>
@@ -225,6 +231,7 @@ input[type=range]{width:100%;height:40px}
   <button class="btn wide warn" id="lockB">Lock app on this phone</button>
   <p class="foot" id="mapInfo" style="padding:10px 0"></p>
   <div id="gpsDbg"></div>
+  <p class="foot" id="build" style="padding:0 0 4px">Beta build 2 · 3 Dec 2026</p>
   <button class="btn pri wide" id="layX">Done</button>
 </div></div>
 

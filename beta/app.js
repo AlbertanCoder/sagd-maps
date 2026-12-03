@@ -109,6 +109,7 @@ const CARD = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 const card = b => CARD[Math.round(b / 45) % 8];
 const fmtD = m => m == null || !isFinite(m) ? '—' : m < 1000 ? (Math.round(m / 10) * 10) + ' m' : (m / 1000).toFixed(m < 10000 ? 1 : 0) + ' km';
 const fmtT = m => { const min = m / (LS.get('speed', 30) * 1000 / 60); return min < 1 ? '<1 min' : Math.ceil(min) + ' min'; };
+const fmtS = sec => { const min = sec / 60; return min < 1 ? '<1 min' : min < 60 ? Math.ceil(min) + ' min' : `${Math.floor(min / 60)} h ${Math.round(min % 60)} min`; };
 const arrow = b => `<svg class="dir" viewBox="0 0 24 24" style="transform:rotate(${Math.round(b)}deg)"><path d="M12 2l6 18-6-4-6 4z" fill="currentColor"/></svg>`;
 
 /* ---------- road graph + routing ---------- */
@@ -148,7 +149,7 @@ function buildRG(nodes, edges) {
   const E = edges.map(e => {
     const xy = e.ll.map(p => P(p[0], p[1]));
     const cum = [0]; for (let i = 1; i < xy.length; i++) cum.push(cum[i - 1] + dist(xy[i - 1], xy[i]));
-    return { a: e.a, b: e.b, ll: e.ll, xy, cum, len: cum[cum.length - 1] || 0.01, f: e.f || 1, src: e.src, name: e.name || '', drv: !!e.drv, ow: e.ow || 0 };
+    return { a: e.a, b: e.b, ll: e.ll, xy, cum, len: cum[cum.length - 1] || 0.01, f: e.f || 1, src: e.src, name: e.name || '', drv: !!e.drv, ow: e.ow || 0, sp: e.sp || 0 };
   });
   const adj = Array.from({ length: N }, () => []);
   E.forEach((e, i) => { adj[e.a].push(i); if (e.b !== e.a) adj[e.b].push(i); });
@@ -173,6 +174,7 @@ function snap(xy, maxR = 6000, G = RG) {
 /* ---------- real roads: OpenStreetMap + roads learned from your drives ---------- */
 let osm = null, tracks = [], roadErr = '';
 const HWF = { motorway: 1, trunk: 1, primary: 1, secondary: 1, tertiary: 1, unclassified: 1, residential: 1.05, service: 1.15, track: 1.25 };
+const SPD = { motorway: 100, trunk: 90, primary: 80, secondary: 70, tertiary: 60, motorway_link: 60, trunk_link: 60, primary_link: 50, secondary_link: 50, tertiary_link: 40 };   // km/h for the ETA; other roads use your speed setting
 const keyLL = p => p[0].toFixed(7) + ',' + p[1].toFixed(7);
 function simplify(xy, tol) {
   if (xy.length < 3) return xy.slice();
@@ -193,7 +195,7 @@ function buildRealGraph() {
     const ll = []; for (const q of w.p) { const l = ll[ll.length - 1]; if (!l || l[0] !== q[0] || l[1] !== q[1]) ll.push(q); }
     if (ll.length < 2) continue;
     const ks = ll.map(keyLL), k1 = ks.join(';'); if (seenWay.has(k1) || seenWay.has(ks.reverse().join(';'))) continue; seenWay.add(k1);
-    polys.push({ ll, src: 'osm', name: w.n, ow: w.o || 0, f: (HWF[w.h] || 1.2) * (w.a === 'no' ? 3 : 1) * (w.tt === 'grade5' ? 2 : w.tt === 'grade4' ? 1.5 : 1), iv: [], ins: [], pre: null, post: null });
+    polys.push({ ll, src: 'osm', name: w.n, ow: w.o || 0, sp: w.ms >= 10 && w.ms <= 130 ? w.ms : SPD[w.h] || 0, f: (HWF[w.h] || 1.2) * (w.a === 'no' ? 3 : 1) * (w.tt === 'grade5' ? 2 : w.tt === 'grade4' ? 1.5 : 1), iv: [], ins: [], pre: null, post: null });
   }
   const C = 100, grid = new Map();
   const index = pi => { const pl = polys[pi]; pl.xy = pl.ll.map(q => P(q[0], q[1])); pl.cum = [0]; for (let s = 0; s < pl.xy.length - 1; s++) { pl.cum.push(pl.cum[s] + dist(pl.xy[s], pl.xy[s + 1])); gridAdd(grid, C, pl.xy[s], pl.xy[s + 1], pi * 65536 + s); } };
@@ -294,7 +296,7 @@ function buildRealGraph() {
     }
     if (pl.post) { out.push(pl.post); al.push(tot + 1); }
     const sd = []; for (let i = 0; i < out.length - 1; i++) { const m = (al[i] + al[i + 1]) / 2; sd.push(pl.src === 'drv' || iv.some(([x, y]) => m >= x && m <= y) ? 1 : 0); }
-    return { ll: out, sd, src: pl.src, name: pl.name, f: pl.f, ow: pl.ow };
+    return { ll: out, sd, src: pl.src, name: pl.name, f: pl.f, ow: pl.ow, sp: pl.sp || 0 };
   });
   // 4. junctions = points shared by roads; split every road at them
   const c2 = new Map(); fin.forEach(pl => { let pk = null; pl.ll.forEach(q => { const k = keyLL(q); if (k === pk) return; pk = k; c2.set(k, (c2.get(k) || 0) + 1); }); });
@@ -312,7 +314,7 @@ function buildRealGraph() {
       if (a === b && tl < 0.5) { st = i; continue; }   // zero-length scrap
       const drv = pl.src === 'drv' || (tl > 0 && dl / tl >= 0.5);
       if (drv && pl.src === 'osm') drvKm += tl / 1000;
-      edges.push({ a, b, ll: pl.ll.slice(st, i + 1), f: pl.f * (drv && pl.src === 'osm' ? 0.85 : 1), src: pl.src, name: pl.name, drv, ow: pl.ow });
+      edges.push({ a, b, ll: pl.ll.slice(st, i + 1), f: pl.f * (drv && pl.src === 'osm' ? 0.85 : 1), src: pl.src, name: pl.name, drv, ow: pl.ow, sp: pl.sp });
       st = i;
     }
   }
@@ -408,7 +410,7 @@ async function downloadRoads(manual) {
           if (el.type !== 'way' || !Array.isArray(el.geometry)) continue;
           const t = el.tags || {}; if (!t.highway || SKIP_HW.test(t.highway) || t.area === 'yes') continue;
           const p = el.geometry.filter(g => g && isFinite(g.lat) && isFinite(g.lon)).map(g => [+g.lat.toFixed(6), +g.lon.toFixed(6)]);
-          if (p.length >= 2) ways.push({ h: t.highway, n: t.name || t.ref || '', a: t.motor_vehicle === 'no' ? 'no' : (t.access || ''), tt: t.tracktype || '', o: oneWay(t), p });
+          if (p.length >= 2) ways.push({ h: t.highway, n: t.name || t.ref || '', a: t.motor_vehicle === 'no' ? 'no' : (t.access || ''), tt: t.tracktype || '', o: oneWay(t), ms: /^\d+$/.test(t.maxspeed || '') ? +t.maxspeed : 0, p });
         }
         if (!ways.length) {     // nothing came back: never replace roads already on the phone with nothing, and try again next time
           roadErr = osm && osm.ways.length ? 'server returned no roads; kept the ones on this phone' : '';
@@ -483,9 +485,10 @@ async function loadRoads() {
 class Heap { constructor() { this.a = []; } push(k, v) { const a = this.a; a.push([k, v]); let i = a.length - 1; while (i) { const p = (i - 1) >> 1; if (a[p][0] <= a[i][0]) break; [a[p], a[i]] = [a[i], a[p]]; i = p; } }
   pop() { const a = this.a, top = a[0], last = a.pop(); if (a.length) { a[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < a.length && a[l][0] < a[m][0]) m = l; if (r < a.length && a[r][0] < a[m][0]) m = r; if (m === i) break; [a[m], a[i]] = [a[i], a[m]]; i = m; } } return top; } get size() { return this.a.length; } }
 function dijkstra(sn, G = RG) {
-  const { N, E, adj } = G, cost = new Float64Array(N).fill(Infinity), real = new Float64Array(N).fill(Infinity), prev = new Int32Array(N).fill(-1);
-  const e0 = E[sn.ei], h = new Heap();
-  const init = (n, c, r) => { if (c < cost[n]) { cost[n] = c; real[n] = r; prev[n] = -2; h.push(c, n); } };
+  const { N, E, adj } = G, cost = new Float64Array(N).fill(Infinity), real = new Float64Array(N).fill(Infinity), secs = new Float64Array(N), prev = new Int32Array(N).fill(-1);
+  const e0 = E[sn.ei], h = new Heap(), U = (+LS.get('speed', 30) || 30) / 3.6;     // your speed setting, m/s
+  const tOf = (e, m) => m / (e.sp ? e.sp / 3.6 : U);                              // seconds to drive m metres of this road
+  const init = (n, c, r) => { if (c < cost[n]) { cost[n] = c; real[n] = r; secs[n] = tOf(e0, r); prev[n] = -2; h.push(c, n); } };
   // ow: 1 = one-way from a to b, -1 = one-way from b to a, 0 = both ways
   const toA = sn.along, toB = e0.len - sn.along;
   if (e0.ow !== 1) init(e0.a, toA * e0.f, toA);
@@ -495,25 +498,25 @@ function dijkstra(sn, G = RG) {
     for (const ei of adj[u]) {
       const e = E[ei]; if (e.ow && e.a !== e.b && (e.ow === 1 ? e.a !== u : e.b !== u)) continue;   // wrong way down a one-way
       const v = e.a === u ? e.b : e.a, nc = c + e.len * e.f;
-      if (nc < cost[v]) { cost[v] = nc; real[v] = real[u] + e.len; prev[v] = ei; h.push(nc, v); }
+      if (nc < cost[v]) { cost[v] = nc; real[v] = real[u] + e.len; secs[v] = secs[u] + tOf(e, e.len); prev[v] = ei; h.push(nc, v); }
     }
   }
   // a loop road starts and ends at the same junction: remember which way round was shorter from here
-  return { sn, cost, real, prev, G, loopToB: e0.a === e0.b ? (e0.ow === 1 || (e0.ow !== -1 && toB <= toA)) : null };
+  return { sn, cost, real, secs, tOf, U, prev, G, loopToB: e0.a === e0.b ? (e0.ow === 1 || (e0.ow !== -1 && toB <= toA)) : null };
 }
 function routeTo(D, tsn) {
   const { E } = D.G, e = E[tsn.ei], sn = D.sn;
   let best = null;
-  if (tsn.ei === sn.ei) { const fwd = tsn.along >= sn.along; if (!e.ow || (e.ow === 1) === fwd) best = { c: Math.abs(tsn.along - sn.along) * e.f, real: Math.abs(tsn.along - sn.along), same: true }; }
+  if (tsn.ei === sn.ei) { const fwd = tsn.along >= sn.along; if (!e.ow || (e.ow === 1) === fwd) best = { c: Math.abs(tsn.along - sn.along) * e.f, real: Math.abs(tsn.along - sn.along), secs: D.tOf(e, Math.abs(tsn.along - sn.along)), same: true }; }
   // reach the target along its own road from either end (viaB = arriving from the b end), respecting one-way
   for (const [n, part, viaB, ok] of [[e.a, tsn.along, false, e.ow !== -1], [e.b, e.len - tsn.along, true, e.ow !== 1]]) {
     if (!ok) continue;
     const c = D.cost[n] + part * e.f;
-    if (isFinite(c) && (!best || c < best.c)) best = { c, real: D.real[n] + part, node: n, same: false, viaB };
+    if (isFinite(c) && (!best || c < best.c)) best = { c, real: D.real[n] + part, secs: D.secs[n] + D.tOf(e, part), node: n, same: false, viaB };
   }
   if (!best) return null;
   best.off = sn.d + tsn.d;            // metres of the trip that are not on any road (you to the road + road to the target)
-  best.total = best.real + best.off;
+  best.total = best.real + best.off; best.secs += best.off / D.U;
   return best;
 }
 function partial(e, s, pt, toB) {
@@ -867,7 +870,7 @@ function oldRoute(p) {
   if (p.snO === undefined) p.snO = snap(p.xy, 6000, RG_OLD);
   const r = p.snO ? routeTo(me.DO, p.snO) : null; return r && { r, D: me.DO, tsn: p.snO };
 }
-const OFF_OK = 150;   // up to this many metres off the road still counts as "by road"
+const OFF_OK = 150, OFF_FALLBACK = 400;   // up to 150 m off the road still counts as "by road"; over 400 m, the old map is tried
 function roadInfo(p) {
   if (!me) return null;
   const straight = dist(me.xy, p.xy), b = bearing(me.mlat, me.mlng, p.lat, p.lng);
@@ -877,12 +880,13 @@ function roadInfo(p) {
   // Real roads are trusted: a long way round by road is still the way.
   const sane = x => x && x.total <= Math.max(2.5 * straight, straight + 1500);
   if (roadMode === 'old') { if (!sane(r)) r = null; }
-  else if (me.inside && (!r || r.off > OFF_OK)) {
+  else if (me.inside && (!r || r.off > OFF_FALLBACK)) {     // real roads stop well short: see if the old map gets closer
     const o = oldRoute(p);
-    if (o && sane(o.r) && (!r || o.r.off < r.off - 100)) { r = o.r; D = o.D; tsn = o.tsn; src = 'old'; }
+    if (o && sane(o.r) && (!r || o.r.off < r.off - 200)) { r = o.r; D = o.D; tsn = o.tsn; src = 'old'; }
   }
   return { straight, road: r ? r.total : null, b, r, D, tsn, src };
 }
+const etaOf = i => i.r && isFinite(i.r.secs) ? fmtS(i.r.secs) : fmtT(i.road ?? i.straight);
 /* how a distance is described: only "by road" when it really is on confirmed roads */
 function roadWords(i) {
   if (i.road == null) return '';
@@ -899,7 +903,7 @@ function ranked(type, n = 3) {
 let nearOpen = false;
 function rowHTML(p, i, extra = '') {
   const d = i ? fmtD(i.straight) : '';
-  const sub = i ? `${card(i.b)} ${arrow(i.b - (map ? map.getBearing() : 0))}${i.road != null ? ` · ${roadWords(i)}, ${fmtT(i.road)}` : ''}` : (p.near ? 'by ' + esc(p.near) : '');
+  const sub = i ? `${card(i.b)} ${arrow(i.b - (map ? map.getBearing() : 0))}${i.road != null ? ` · ${roadWords(i)}, ${etaOf(i)}` : ''}` : (p.near ? 'by ' + esc(p.near) : '');
   return `<div class="row" data-id="${esc(p.id)}"><div class="ic ${p.type}">${p.type === 'eaa' ? esc(p.code) : p.type === 'mp' ? 'MP' : p.type === 'saved' ? '★' : ''}</div><div class="tx"><div class="t1">${extra}${esc(p.type === 'mp' ? p.code : p.type === 'eaa' ? 'Area ' + p.code : p.name)}${p.near ? ` <span style="font-weight:400;color:var(--sub)">· ${esc(p.near.replace('Well ', ''))}</span>` : ''}</div><div class="t2">${sub}</div></div><div class="rt"><b style="color:var(--ink)">${d}</b></div></div>`;
 }
 function renderNear() {
@@ -952,7 +956,7 @@ function renderCard() {
   let sub = TYPE[p.type] || '';
   if (p.near) sub += ' · by ' + p.near;
   if (p.type === 'eaa' || p.type === 'mp') sub += ' · position ±50–150 m';
-  let dline = me ? (i.road != null ? `<b>${roadWords(i)}</b> · ${fmtT(i.road)} at ${+LS.get('speed', 30) || 30} km/h<br><span style="color:var(--sub)">${fmtD(i.straight)} straight line, ${card(i.b)}</span>` : `<b>${fmtD(i.straight)}</b> straight line, ${card(i.b)}`) : '<span style="color:var(--sub)">Turn on location to see distance.</span>';
+  let dline = me ? (i.road != null ? `<b>${roadWords(i)}</b> · about ${etaOf(i)}<br><span style="color:var(--sub)">${fmtD(i.straight)} straight line, ${card(i.b)}</span>` : `<b>${fmtD(i.straight)}</b> straight line, ${card(i.b)}`) : '<span style="color:var(--sub)">Turn on location to see distance.</span>';
   let btns = `<button class="btn pri" id="cDir">➤ Directions</button>`;
   if (p.type === 'eaa' || p.type === 'mp') btns += `<button class="btn" id="cAs">${assigned === p.id ? '★ Unpin assigned' : '☆ My assigned point'}</button>`;
   if (p.type === 'pin') btns += `<button class="btn" id="cSave">Save spot</button>`;
@@ -1061,8 +1065,8 @@ function updateNav(fit) {
   $('navd').textContent = big; $('navs').textContent = small; $('navArrP').setAttribute('d', TURN_PATHS[icon]);
   const th = $('navThen');
   if (then) { th.innerHTML = `Then ${icoSVG(then.icon, '#fff')} <span>${esc(lc(then.text))}</span>`; th.classList.remove('hide'); } else th.classList.add('hide');
-  const min = d / (LS.get('speed', 30) * 1000 / 60), arr = new Date(Date.now() + min * 60000);
-  $('navEta').textContent = d < 40 ? 'Arrived' : fmtT(d);
+  const sec = i.r && isFinite(i.r.secs) ? i.r.secs : d / ((+LS.get('speed', 30) || 30) / 3.6), arr = new Date(Date.now() + sec * 1000);
+  $('navEta').textContent = d < 40 ? 'Arrived' : fmtS(sec);
   $('navSub').textContent = `${fmtD(d)}${i.road == null ? ' straight line' : unconf ? ' · old map, unconfirmed' : ''} · arrive ${arr.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
   if (!$('steps').classList.contains('hide')) renderSteps();
   sizeSheet();

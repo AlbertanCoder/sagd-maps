@@ -569,9 +569,9 @@ function buildSteps(g, target) {
   for (let i = 1; i < xy.length; i++) cum.push(cum[i - 1] + dist(xy[i - 1], xy[i]));
   const total = cum[cum.length - 1], roadA = g.c0, roadZ = total - g.c1;
   const at = d => { let i = 1; while (i < cum.length - 1 && cum[i] < d) i++; const s = cum[i] - cum[i - 1] || 1, k = Math.max(0, Math.min(1, (d - cum[i - 1]) / s)); return [xy[i - 1][0] + (xy[i][0] - xy[i - 1][0]) * k, xy[i - 1][1] + (xy[i][1] - xy[i - 1][1]) * k]; };
-  // "toward Pad 122": a pad, hub or facility the road passes soon after a turn
   const pads = pts.filter(p => p.type === 'pad' || p.type === 'hub' || p.type === 'fac' || p === target);
-  const toward = d => { for (let s = d + 150; s <= Math.min(roadZ, d + 900); s += 60) { const q = at(s); for (const p of pads) if (dist(q, p.xy) < 120) return shortName(p); } return ''; };
+  // "toward Pad 122": a place the road passes after the turn, not one sitting at the junction itself
+  const toward = d => { const here = at(d); for (let s = d + 150; s <= Math.min(roadZ, d + 2500); s += 60) { const q = at(s); for (const p of pads) if (dist(q, p.xy) < 120 && dist(here, p.xy) > 250) return shortName(p); } return ''; };
   const steps = [];
   if (g.c0 > 60) steps.push({ d: 0, icon: 'walk', off: true, len0: g.c0, text: `Get to the road, ${fmtD(g.c0)} ${CARDW[card(brgXY(xy[0], xy[1]))]}` });
   const first = g.nodes.length ? RG.E[g.nodes[0][2]] : null;

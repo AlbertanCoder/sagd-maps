@@ -1023,7 +1023,7 @@ let nearOpen = false;
 function rowHTML(p, i, extra = '') {
   const d = i ? fmtD(i.straight) : '';
   const sub = i ? `${card(i.b)} ${arrow(i.b - (map ? map.getBearing() : 0))}${i.road != null ? ` · ${etaOf(i)} ${rowWords(i)}` : ''}` : (p.near ? 'by ' + esc(p.near) : '');
-  return `<div class="row" data-id="${esc(p.id)}"><div class="ic ${p.type}">${p.type === 'eaa' ? esc(p.code) : p.type === 'mp' ? 'MP' : p.type === 'saved' ? '★' : ''}</div><div class="tx"><div class="t1">${extra}${esc(p.type === 'mp' ? p.code : p.type === 'eaa' ? 'Area ' + p.code : p.name)}${p.near ? ` <span style="font-weight:400;color:var(--sub)">· ${esc(p.near.replace('Well ', ''))}</span>` : ''}</div><div class="t2">${sub}</div></div><div class="rt"><b style="color:var(--ink)">${d}</b></div></div>`;
+  return `<div class="row" data-id="${esc(p.id)}"><div class="ic ${p.type}">${p.type === 'eaa' ? esc(p.code) : p.type === 'mp' ? 'MP' : p.type === 'saved' ? '★' : p.type === 'pad' ? 'PAD' : p.type === 'pin' ? '•' : esc(String(p.code || p.name || '?').slice(0, 3))}</div><div class="tx"><div class="t1">${extra}${esc(p.type === 'mp' ? p.code : p.type === 'eaa' ? 'Area ' + p.code : p.name)}${p.near ? ` <span style="font-weight:400;color:var(--sub)">· ${esc(p.near.replace('Well ', ''))}</span>` : ''}</div><div class="t2">${sub}</div></div><div class="rt"><b style="color:var(--ink)">${d}</b></div></div>`;
 }
 function renderNear() {
   const el = $('near');
@@ -1356,7 +1356,7 @@ $('addLL').onclick = async () => {
   saveSpot(ll, n);
   map.easeTo({ center: [ll.lng, ll.lat], zoom: 12, duration: 600 });
 };
-const BUILD = 'beta build 8';
+const BUILD = 'beta build 9';
 function roadReport() {
   const G = RG_REAL, L = [`SAGD Maps ${BUILD} · ${new Date().toISOString().slice(0, 16)}`, `mode ${roadMode} (setting ${LS.get('roadSrc', 'auto')})`];
   if (!osm) L.push('OpenStreetMap roads: none downloaded' + (roadErr ? ` (last error: ${roadErr})` : ''));

@@ -50,6 +50,8 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 #cmpb{top:calc(144px + var(--safe-t))}
 #locb{bottom:calc(var(--sheet-h,150px) + 14px)}
 #locb.on svg{color:var(--blue)}
+#mapT{position:fixed;left:12px;top:calc(78px + var(--safe-t));z-index:4;height:44px;padding:0 14px 0 10px;border-radius:22px;background:var(--card);box-shadow:var(--sh);display:flex;align-items:center;gap:6px;font-weight:700;font-size:15px}
+.navving #mapT{display:none}
 /* banners */
 #banner{position:fixed;left:10px;right:10px;top:calc(76px + var(--safe-t));z-index:5;background:#fef7e0;color:#3c2a00;border-radius:12px;padding:10px 14px;box-shadow:var(--sh);font-size:15px}
 #nav{position:fixed;left:0;right:0;top:0;z-index:7;background:#0b8043;color:#fff;padding:calc(12px + var(--safe-t)) 16px 14px;box-shadow:var(--sh)}
@@ -135,6 +137,12 @@ input[type=range]{width:100%;height:40px}
 .m-mp .tri{width:0;height:0;border-left:13px solid transparent;border-right:13px solid transparent;border-bottom:22px solid var(--red);filter:drop-shadow(0 1px 2px rgba(0,0,0,.6))}
 .m-mp .lb{position:absolute;left:50%;top:14px;transform:translateX(-50%);background:var(--red);color:#fff;font:800 11px/16px -apple-system,sans-serif;padding:0 5px;border-radius:4px;white-space:nowrap;border:1px solid #fff}
 .m-lbl{font:700 12px -apple-system,sans-serif;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000;white-space:nowrap;cursor:pointer}
+/* drawn map: names sit on small light chips, pads in tan like the printed map */
+.lay-map .m-lbl{color:#3c4043;text-shadow:none;background:#fff;border:1px solid #c4c7cc;border-radius:6px;padding:2px 6px;line-height:14px;box-shadow:0 1px 2px rgba(0,0,0,.2)}
+.lay-map .m-lbl.m-pad{background:#fff3d1;border-color:#d4b25c;color:#4a3a0a}
+.z-lo .m-lbl .pfx{display:none}
+.z-lo.lay-map .m-lbl{padding:1px 4px;font-size:11px}
+.clash{visibility:hidden!important;pointer-events:none}
 .m-saved{width:22px;height:26px;cursor:pointer}.m-saved .shape{width:22px;height:22px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:#8430ce;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.5)}
 .m-pin{width:26px;height:30px}.m-pin .shape{width:26px;height:26px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:var(--red);border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.5)}
 .star::after{content:"★";position:absolute;right:-12px;top:-12px;color:#f9ab00;font-size:18px;text-shadow:0 0 2px #000}
@@ -159,6 +167,7 @@ input[type=range]{width:100%;height:40px}
 /* landscape phones: list becomes a side panel so the map stays big */
 @media (orientation:landscape) and (max-height:560px){
   #top{right:auto;width:min(400px,46vw);left:calc(10px + env(safe-area-inset-left,0px))}
+  #mapT{left:calc(min(400px,46vw) + 22px + env(safe-area-inset-left,0px));top:calc(16px + var(--safe-t))}
   #results{right:auto;width:min(400px,46vw);left:calc(10px + env(safe-area-inset-left,0px))}
   #sheet{left:calc(10px + env(safe-area-inset-left,0px));right:auto;bottom:auto;top:calc(76px + var(--safe-t));width:min(400px,46vw);border-radius:16px;max-height:calc(100% - 86px);padding-bottom:6px}
   .grab{display:none}
@@ -184,6 +193,7 @@ input[type=range]{width:100%;height:40px}
 <div id="results" class="hide"></div>
 
 <button id="layb" class="fab hide" aria-label="Layers"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5"/></svg></button>
+<button id="mapT" class="hide" aria-label="Switch between the drawn map and satellite"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5"/></svg><span id="mapTt">Satellite</span></button>
 <button id="cmpb" class="fab hide" aria-label="North up"><svg id="cmpi" width="30" height="30" viewBox="0 0 24 24"><path d="M12 2l4 10h-8z" fill="#d93025"/><path d="M12 22l-4-10h8z" fill="#9aa0a6"/></svg></button>
 <button id="locb" class="fab hide" aria-label="My location"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="8"/></svg></button>
 
@@ -217,19 +227,18 @@ input[type=range]{width:100%;height:40px}
 
 <div id="layers" class="ov hide"><div class="box">
   <h2>Map</h2>
-  <div class="seg" id="laySeg"><button data-l="auto">Auto</button><button data-l="sat">Satellite</button><button data-l="site">Site map</button><button data-l="both">Both</button></div>
-  <div id="blendRow"><div style="display:flex;justify-content:space-between;font-size:14px;color:var(--sub)"><span>Satellite</span><span>Site map</span></div><input type="range" id="blend" min="0" max="100" value="60"></div>
-  <p id="satNote" style="font-size:13px;color:var(--sub)">Auto: sharp satellite when you have signal, the site map when you don't. The site map is a phone photo, so it gets blurry when zoomed in.</p>
+  <div class="seg" id="laySeg"><button data-l="map">Map</button><button data-l="sat">Satellite</button><button data-l="site">Site photo</button></div>
+  <p id="satNote" style="font-size:13px;color:var(--sub)">Map: drawn from real roads, works with no signal. Satellite: real pictures, needs signal. Site photo: the photo of the printed map.</p>
   <label class="tog"><span>Assembly areas</span><input type="checkbox" id="tEaa" checked></label>
   <label class="tog"><span>Muster points</span><input type="checkbox" id="tMp" checked></label>
-  <label class="tog"><span>Pad labels on satellite</span><input type="checkbox" id="tLbl" checked></label>
+  <label class="tog"><span>Pad names</span><input type="checkbox" id="tLbl" checked></label>
   <label class="tog"><span>My saved spots</span><input type="checkbox" id="tSaved" checked></label>
   <h2 style="margin-top:18px">Roads</h2>
   <div class="seg" id="roadSeg"><button data-r="auto">Auto</button><button data-r="real">Real roads</button><button data-r="old">Old map</button></div>
   <p id="roadInfo" style="font-size:14px;color:var(--sub);line-height:1.45"></p>
   <div class="legend"><span><svg width="26" height="6" aria-hidden="true"><path d="M1 3h24" stroke="#19c3a6" stroke-width="5" stroke-linecap="round"/></svg>Driven, trusted</span><span><svg width="26" height="6" aria-hidden="true"><path d="M0 3h26" stroke="#9aa0a6" stroke-width="3" stroke-dasharray="5 4"/></svg>OpenStreetMap, not driven yet</span><span><svg width="26" height="6" aria-hidden="true"><path d="M0 3h26" stroke="#1a73e8" stroke-width="4" stroke-dasharray="7 4"/></svg>Route on the old map, unconfirmed</span></div>
   <button class="btn wide" id="roadDl">Download real roads (needs signal)</button>
-  <label class="tog"><span>Show roads on the map</span><input type="checkbox" id="tRoads" checked></label>
+  <label class="tog"><span>Show roads on satellite and the site photo</span><input type="checkbox" id="tRoads" checked></label>
   <label class="tog"><span>Record roads while driving<br><small style="color:var(--sub)">Stays on this phone. Keep the app open while you drive.</small></span><input type="checkbox" id="tRec" checked></label>
   <button class="btn wide warn" id="recClr">Clear recorded drives</button>
   <button class="btn wide" id="roadRep">Copy road report (for Claude)</button>
@@ -246,7 +255,7 @@ input[type=range]{width:100%;height:40px}
   <button class="btn wide warn" id="lockB">Lock app on this phone</button>
   <p class="foot" id="mapInfo" style="padding:10px 0"></p>
   <div id="gpsDbg"></div>
-  <p class="foot" id="build" style="padding:0 0 4px">Beta build 6 · 3 Dec 2026</p>
+  <p class="foot" id="build" style="padding:0 0 4px">Beta build 7 · 3 Dec 2026</p>
   <button class="btn pri wide" id="layX">Done</button>
 </div></div>
 

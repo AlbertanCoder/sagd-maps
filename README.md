@@ -27,8 +27,10 @@ A test copy at `beta/` that leaves the main app alone. It uses the same `data.bi
 - **Honest lines:** solid blue = OpenStreetMap or a road you drove. Dashed blue = the old hand-traced map, unconfirmed (used only when real roads don't reach). Dotted = no road at all.
 - **Places outside the site:** Settings › Places › "Save where I am now" (or long-press the map). Saved places stay on the phone; roads to them download next time there's signal, and you get directions there and back.
 - **Weak signal:** opens from the saved copy after 2.5 s if the network hangs.
+- **Drawn map:** the main screen is a map drawn on the phone from the downloaded roads (names along the roads, pad names on chips, labels that never overlap), so it works with no signal. One tap switches to satellite. Pad outlines, water and buildings come from OpenStreetMap in a second, optional download.
+- **Google Maps hand-off:** every place has a button that opens Google Maps directions to that exact spot.
 - Settings › Roads: switch between Auto, Real roads and the Old map, re-download roads, or clear recorded drives. Road data and drives never leave the phone. The road download sends only a rounded bounding box to a public OpenStreetMap (Overpass) server.
 
 **Personal aid only. It is not an official emergency plan.** Follow your site's ERP, your supervisor and radio calls.
 
-Map rendering: [MapLibre GL JS](https://maplibre.org) (BSD-3, see `vendor/MAPLIBRE-LICENSE.txt`). Satellite imagery: Esri World Imagery.
+Map rendering: [MapLibre GL JS](https://maplibre.org) (BSD-3, see `vendor/MAPLIBRE-LICENSE.txt`). Satellite imagery: Esri World Imagery. Road-name font in the beta: Noto Sans (SIL Open Font License, see `beta/fonts/OFL.txt`).

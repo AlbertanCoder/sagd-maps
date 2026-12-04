@@ -149,7 +149,7 @@ function buildRG(nodes, edges) {
   const E = edges.map(e => {
     const xy = e.ll.map(p => P(p[0], p[1]));
     const cum = [0]; for (let i = 1; i < xy.length; i++) cum.push(cum[i - 1] + dist(xy[i - 1], xy[i]));
-    return { a: e.a, b: e.b, ll: e.ll, xy, cum, len: cum[cum.length - 1] || 0.01, f: e.f || 1, src: e.src, name: e.name || '', drv: !!e.drv, ow: e.ow || 0, sp: e.sp || 0 };
+    return { a: e.a, b: e.b, ll: e.ll, xy, cum, len: cum[cum.length - 1] || 0.01, f: e.f || 1, src: e.src, name: e.name || '', hc: e.hc || 'rd', drv: !!e.drv, ow: e.ow || 0, sp: e.sp || 0 };
   });
   const adj = Array.from({ length: N }, () => []);
   E.forEach((e, i) => { adj[e.a].push(i); if (e.b !== e.a) adj[e.b].push(i); });
@@ -174,6 +174,7 @@ function snap(xy, maxR = 6000, G = RG) {
 /* ---------- real roads: OpenStreetMap + roads learned from your drives ---------- */
 let osm = null, tracks = [], roadErr = '';
 const HWF = { motorway: 1, trunk: 1, primary: 1, secondary: 1, tertiary: 1, unclassified: 1, residential: 1.05, service: 1.15, track: 1.25 };
+const hcOf = h => /^(motorway|trunk|primary|secondary)(_link)?$/.test(h) ? 'hw' : /^(tertiary|unclassified|residential|road|living_street)(_link)?$/.test(h) ? 'rd' : h === 'service' ? 'sv' : 'tk';   // how a road is drawn
 const SPD = { motorway: 100, trunk: 90, primary: 80, secondary: 70, tertiary: 60, motorway_link: 60, trunk_link: 60, primary_link: 50, secondary_link: 50, tertiary_link: 40 };   // km/h for the ETA; other roads use your speed setting
 const keyLL = p => p[0].toFixed(7) + ',' + p[1].toFixed(7);
 function simplify(xy, tol) {
@@ -195,7 +196,7 @@ function buildRealGraph() {
     const ll = []; for (const q of w.p) { const l = ll[ll.length - 1]; if (!l || l[0] !== q[0] || l[1] !== q[1]) ll.push(q); }
     if (ll.length < 2) continue;
     const ks = ll.map(keyLL), k1 = ks.join(';'); if (seenWay.has(k1) || seenWay.has(ks.reverse().join(';'))) continue; seenWay.add(k1);
-    polys.push({ ll, src: 'osm', name: w.n, ow: w.o || 0, sp: w.ms >= 10 && w.ms <= 130 ? w.ms : SPD[w.h] || 0, f: (HWF[w.h] || 1.2) * (w.a === 'no' ? 3 : 1) * (w.tt === 'grade5' ? 2 : w.tt === 'grade4' ? 1.5 : 1), iv: [], ins: [], pre: null, post: null });
+    polys.push({ ll, src: 'osm', name: w.n, hc: hcOf(w.h), ow: w.o || 0, sp: w.ms >= 10 && w.ms <= 130 ? w.ms : SPD[w.h] || 0, f: (HWF[w.h] || 1.2) * (w.a === 'no' ? 3 : 1) * (w.tt === 'grade5' ? 2 : w.tt === 'grade4' ? 1.5 : 1), iv: [], ins: [], pre: null, post: null });
   }
   const C = 100, grid = new Map();
   const index = pi => { const pl = polys[pi]; pl.xy = pl.ll.map(q => P(q[0], q[1])); pl.cum = [0]; for (let s = 0; s < pl.xy.length - 1; s++) { pl.cum.push(pl.cum[s] + dist(pl.xy[s], pl.xy[s + 1])); gridAdd(grid, C, pl.xy[s], pl.xy[s + 1], pi * 65536 + s); } };
@@ -252,7 +253,7 @@ function buildRealGraph() {
         const ll = simplify(line, 4).map(q => UNP(q[0], q[1]));
         if (a) polys[a.pi].ins.push([a.s, a.t, ll[0]]);
         if (z) polys[z.pi].ins.push([z.s, z.t, ll[ll.length - 1]]);
-        polys.push({ ll, src: 'drv', name: '', ow: 0, f: 1.05, iv: [], ins: [], pre: null, post: null }); index(polys.length - 1);
+        polys.push({ ll, src: 'drv', name: '', hc: 'rd', ow: 0, f: 1.05, iv: [], ins: [], pre: null, post: null }); index(polys.length - 1);
         drvNewKm += L / 1000; gain += L;
       }
       i = j;
@@ -296,7 +297,7 @@ function buildRealGraph() {
     }
     if (pl.post) { out.push(pl.post); al.push(tot + 1); }
     const sd = []; for (let i = 0; i < out.length - 1; i++) { const m = (al[i] + al[i + 1]) / 2; sd.push(pl.src === 'drv' || iv.some(([x, y]) => m >= x && m <= y) ? 1 : 0); }
-    return { ll: out, sd, src: pl.src, name: pl.name, f: pl.f, ow: pl.ow, sp: pl.sp || 0 };
+    return { ll: out, sd, src: pl.src, name: pl.name, hc: pl.hc, f: pl.f, ow: pl.ow, sp: pl.sp || 0 };
   });
   // 4. junctions = points shared by roads; split every road at them
   const c2 = new Map(); fin.forEach(pl => { let pk = null; pl.ll.forEach(q => { const k = keyLL(q); if (k === pk) return; pk = k; c2.set(k, (c2.get(k) || 0) + 1); }); });
@@ -314,7 +315,7 @@ function buildRealGraph() {
       if (a === b && tl < 0.5) { st = i; continue; }   // zero-length scrap
       const drv = pl.src === 'drv' || (tl > 0 && dl / tl >= 0.5);
       if (drv && pl.src === 'osm') drvKm += tl / 1000;
-      edges.push({ a, b, ll: pl.ll.slice(st, i + 1), f: pl.f * (drv && pl.src === 'osm' ? 0.85 : 1), src: pl.src, name: pl.name, drv, ow: pl.ow, sp: pl.sp });
+      edges.push({ a, b, ll: pl.ll.slice(st, i + 1), f: pl.f * (drv && pl.src === 'osm' ? 0.85 : 1), src: pl.src, name: pl.name, hc: pl.hc, drv, ow: pl.ow, sp: pl.sp });
       st = i;
     }
   }
@@ -347,10 +348,51 @@ function rebuildRoads() {
 function drawRoads() {
   if (!ready) return;
   const f = [];
-  if (RG_REAL) for (const e of RG_REAL.E) f.push({ type: 'Feature', properties: { k: e.drv ? 'drv' : 'osm' }, geometry: { type: 'LineString', coordinates: e.ll.map(p => [p[1], p[0]]) } });
+  if (RG_REAL) for (const e of RG_REAL.E) f.push({ type: 'Feature', properties: { k: e.drv ? 'drv' : 'osm', c: e.hc || 'rd' }, geometry: { type: 'LineString', coordinates: e.ll.map(p => [p[1], p[0]]) } });
   src('roads').setData(fc(f));
-  const vis = LS.get('tRoads', true) ? 'visible' : 'none';
-  ['roads-oc', 'roads-o', 'roads-dc', 'roads-d'].forEach(id => map.getLayer(id) && map.setLayoutProperty(id, 'visibility', vis));
+  // road names are written along the whole road as OpenStreetMap has it (not the short pieces between junctions)
+  const stamp = osm ? osm.t : 0;
+  if (drawRoads.names !== stamp) {
+    drawRoads.names = stamp; const nm = [];
+    for (const w of (osm ? osm.ways : [])) { const n = cleanName(w.n); if (n) nm.push({ type: 'Feature', properties: { n, c: hcOf(w.h) }, geometry: { type: 'LineString', coordinates: w.p.map(q => [q[1], q[0]]) } }); }
+    src('rnames').setData(fc(nm));
+  }
+  applyLayer();
+}
+const cleanName = n => String(n || '').replace(/[^\x20-\xff]/g, '').trim().slice(0, 40);   // the label font that ships with the app covers these letters
+
+/* map detail for the drawn map (pad outlines, water, buildings, runway): public OpenStreetMap data.
+   Best effort: it comes after the roads, in its own download, and a failure here never touches the roads. */
+let osmx = null;
+function drawAreas() {
+  if (!ready) return;
+  src('areas').setData(fc((osmx ? osmx.f : []).map(a => ({ type: 'Feature', properties: { k: a.k }, geometry: a.k === 'rwy' ? { type: 'LineString', coordinates: a.p.map(q => [q[1], q[0]]) } : { type: 'Polygon', coordinates: [a.p.map(q => [q[1], q[0]])] } }))));
+}
+async function downloadDetail() {
+  if (downloadDetail.busy || !navigator.onLine || !D0) return; downloadDetail.busy = true;
+  const b = roundBox(siteBox()), bx = `(${b.s.toFixed(2)},${b.w.toFixed(2)},${b.n.toFixed(2)},${b.e.toFixed(2)})`;
+  const q = `[out:json][timeout:60];(way["natural"="water"]${bx};way["landuse"~"^(industrial|quarry|basin|reservoir)$"]${bx};way["man_made"~"^(wellsite|works)$"]${bx};way["building"]${bx};way["aeroway"~"^(runway|taxiway)$"]${bx};);out tags geom;`;
+  try {
+    for (const url of OVERPASS) {
+      try {
+        const ac = new AbortController(), to = setTimeout(() => ac.abort(), 50000);
+        const r = await fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal: ac.signal });
+        clearTimeout(to); if (!r.ok) continue;
+        const j = await r.json(), f = []; if (j.remark && /error|timed out|timeout|out of memory/i.test(j.remark)) continue;
+        for (const el of j.elements || []) {
+          if (el.type !== 'way' || !Array.isArray(el.geometry) || f.length >= 4000) continue;
+          const t = el.tags || {}, k = t.aeroway ? 'rwy' : (t.natural === 'water' || /^(basin|reservoir)$/.test(t.landuse || '')) ? 'water' : t.building ? 'bld' : (t.landuse || t.man_made) ? 'ind' : '';
+          if (!k) continue;
+          const p = el.geometry.filter(g => g && isFinite(g.lat) && isFinite(g.lon)).slice(0, 600).map(g => [+g.lat.toFixed(5), +g.lon.toFixed(5)]);
+          if (k === 'rwy' ? p.length < 2 : (p.length < 4 || p[0][0] !== p[p.length - 1][0] || p[0][1] !== p[p.length - 1][1])) continue;   // areas must be closed shapes
+          f.push({ k, p });
+        }
+        osmx = { v: 1, t: Date.now(), f }; drawAreas(); IDB.set('osmx', osmx);
+        return true;
+      } catch (e) { /* try the next server */ }
+    }
+    return false;
+  } finally { downloadDetail.busy = false; }
 }
 
 /* download roads from OpenStreetMap (public data) straight to this phone */
@@ -424,6 +466,7 @@ async function downloadRoads(manual) {
         rebuildRoads();           // use the roads right away, even if saving them fails
         IDB.set('osm', osm);
         toast(`Real roads downloaded: ${ways.length} roads from OpenStreetMap`, 4000);
+        setTimeout(downloadDetail, 1500);
         return true;
       } catch (e) { err = e.name === 'AbortError' ? 'timed out' : (e.message || 'failed'); }
     }
@@ -476,8 +519,10 @@ function showRec() {
 }
 async function loadRoads() {
   try {
-    const [o, t, cur] = await Promise.all([IDB.get('osm'), IDB.get('tracks'), IDB.get('cur')]);
+    const [o, t, cur, x] = await Promise.all([IDB.get('osm'), IDB.get('tracks'), IDB.get('cur'), IDB.get('osmx')]);
     if (o && Array.isArray(o.ways)) osm = o;
+    if (x && Array.isArray(x.f)) { osmx = x; drawAreas(); }
+    if (osm && (!osmx || Date.now() - osmx.t > 30 * 864e5)) setTimeout(downloadDetail, 4000);   // roads already on the phone from an older build: fetch the map detail once
     if (Array.isArray(t)) tracks = t;
     if (cur && cur.p && cur.p.length > 1) { if (trackOK(cur.p)) { tracks.push({ t: cur.t, p: cur.p }); saveTracks(); } IDB.del('cur'); }   // a drive cut off by the app closing
   } catch (e) { noteErr('load roads', e); }
@@ -630,7 +675,7 @@ function boot({ data, img }) {
   pts.forEach(p => { p.xy = P(p.lat, p.lng); p.sn = snap(p.xy); });
   $('callN').textContent = data.meta.emergency; $('callA').href = 'tel:' + data.meta.emergency.replace(/\D/g, '');
   $('mapInfo').innerHTML = `${esc(data.meta.site)} · ${esc(data.meta.mapNote)}.<br>Satellite imagery © Esri, Maxar, Earthstar Geographics. Map tiles: MapLibre.`;
-  ['top', 'layb', 'locb', 'sheet'].forEach(id => $(id).classList.remove('hide'));
+  ['top', 'layb', 'mapT', 'locb', 'sheet'].forEach(id => $(id).classList.remove('hide'));
   initMap(img);
   if (!LS.get('disc', false)) $('disc').classList.remove('hide');
   $('discOk').onclick = () => { LS.set('disc', true); $('disc').classList.add('hide'); startGPS(); if (!startCompass.done) startCompass(); };
@@ -639,27 +684,41 @@ function boot({ data, img }) {
   loadRoads();
 }
 
+const BG_MAP = '#e8ece3', BG_SAT = '#26302a';
+/* road width on the drawn map by zoom and kind (hw highway, rd road, sv service road, tk track); extra = 1 gives the outline */
+const RW = extra => { const at = (hw, rd, sv, tk, o) => ['match', ['get', 'c'], 'hw', hw + extra * o, 'rd', rd + extra * o, 'sv', sv + extra * o, tk + extra * o]; return ['interpolate', ['exponential', 1.5], ['zoom'], 9, at(1.8, 0.9, 0.4, 0.4, 1), 13, at(6.5, 4.6, 2.8, 2.2, 2.2), 17, at(20, 15, 10, 8, 3)]; };
 function initMap(img) {
   const m = D0.meta, b = m.bounds;
   map = new maplibregl.Map({
     container: 'map', attributionControl: { compact: true },
     style: {
-      version: 8,
+      version: 8, glyphs: location.origin + location.pathname.replace(/[^/]*$/, '') + 'fonts/{fontstack}/{range}.pbf',
       sources: {
+        areas: { type: 'geojson', data: fc([]) }, rnames: { type: 'geojson', data: fc([]) },
         sat: { type: 'raster', tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'], tileSize: 256, maxzoom: 18, attribution: 'Imagery © Esri, Maxar, Earthstar Geographics' },
         site: { type: 'image', url: img, coordinates: m.overlay },
         acc: { type: 'geojson', data: fc([]) }, route: { type: 'geojson', data: fc([]) }, routeX: { type: 'geojson', data: fc([]) }, near: { type: 'geojson', data: fc([]) }, roads: { type: 'geojson', data: fc([]) }
       },
       layers: [
-        { id: 'bg', type: 'background', paint: { 'background-color': '#d9ded5' } },
+        { id: 'bg', type: 'background', paint: { 'background-color': BG_MAP } },
         { id: 'sat', type: 'raster', source: 'sat', layout: { visibility: 'none' } },
         { id: 'site', type: 'raster', source: 'site', paint: { 'raster-fade-duration': 0 } },
+        // the drawn map: areas first, then roads (thin outline under a solid fill), highways on top
+        { id: 'ar-ind', type: 'fill', source: 'areas', filter: ['==', ['get', 'k'], 'ind'], paint: { 'fill-color': '#e7dfcd', 'fill-outline-color': '#cbbf9f' } },
+        { id: 'ar-water', type: 'fill', source: 'areas', filter: ['==', ['get', 'k'], 'water'], paint: { 'fill-color': '#a8d2ee', 'fill-outline-color': '#8fbfe0' } },
+        { id: 'ar-bld', type: 'fill', source: 'areas', minzoom: 13, filter: ['==', ['get', 'k'], 'bld'], paint: { 'fill-color': '#cfc9bd', 'fill-outline-color': '#b5ae9f' } },
+        { id: 'ar-rwy', type: 'line', source: 'areas', filter: ['==', ['get', 'k'], 'rwy'], layout: { 'line-cap': 'butt' }, paint: { 'line-color': '#c3c5cf', 'line-width': ['interpolate', ['exponential', 1.7], ['zoom'], 10, 1.5, 14, 8, 17, 40] } },
+        { id: 'm-case', type: 'line', source: 'roads', filter: ['!=', ['get', 'c'], 'hw'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['case', ['==', ['get', 'k'], 'drv'], '#5fb3a3', '#a4a9b1'], 'line-width': RW(1) } },
+        { id: 'm-hw-case', type: 'line', source: 'roads', filter: ['==', ['get', 'c'], 'hw'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#e0a030', 'line-width': RW(1) } },
+        { id: 'm-rd', type: 'line', source: 'roads', filter: ['!=', ['get', 'c'], 'hw'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': RW(0) } },
+        { id: 'm-hw', type: 'line', source: 'roads', filter: ['==', ['get', 'c'], 'hw'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#fbdc7c', 'line-width': RW(0) } },
         { id: 'acc-f', type: 'fill', source: 'acc', paint: { 'fill-color': '#1a73e8', 'fill-opacity': 0.14 } },
         { id: 'acc-l', type: 'line', source: 'acc', paint: { 'line-color': '#1a73e8', 'line-opacity': 0.5, 'line-width': 1 } },
         { id: 'roads-oc', type: 'line', source: 'roads', filter: ['==', ['get', 'k'], 'osm'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#3c4043', 'line-opacity': 0.6, 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 2.4, 16, 5.5] } },
         { id: 'roads-o', type: 'line', source: 'roads', filter: ['==', ['get', 'k'], 'osm'], layout: { 'line-cap': 'butt', 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-opacity': 0.85, 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 1, 16, 3], 'line-dasharray': [2, 1.5] } },
         { id: 'roads-dc', type: 'line', source: 'roads', filter: ['==', ['get', 'k'], 'drv'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#0b3d3a', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 2.6, 16, 7] } },
         { id: 'roads-d', type: 'line', source: 'roads', filter: ['==', ['get', 'k'], 'drv'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#19c3a6', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 1.4, 16, 4] } },
+        { id: 'm-name', type: 'symbol', source: 'rnames', minzoom: 11.5, layout: { 'symbol-placement': 'line', 'text-field': ['get', 'n'], 'text-font': ['ns'], 'text-size': ['interpolate', ['linear'], ['zoom'], 12, 11, 16, 14], 'symbol-spacing': 320, 'text-max-angle': 35, 'text-padding': 6, 'text-letter-spacing': 0.02 }, paint: { 'text-color': '#4d5156', 'text-halo-color': '#ffffff', 'text-halo-width': 1.6 } },
         { id: 'near-l', type: 'line', source: 'near', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'c'], 'line-width': 4, 'line-dasharray': [1, 1.6], 'line-opacity': 0.95 } },
         { id: 'route-c', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#fff', 'line-width': 11 } },
         { id: 'route-l', type: 'line', source: 'route', filter: ['!=', ['get', 'k'], 'old'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#1a73e8', 'line-width': 7 } },
@@ -684,21 +743,48 @@ function initMap(img) {
   map.on('contextmenu', e => dropPin(e.lngLat));
   map.on('error', e => { if (e && e.sourceId === 'sat') satFailed(e); });
   map.on('data', e => { if (e && e.sourceId === 'sat' && e.tile) satOK++; });
-  setInterval(() => { if (satDown && navigator.onLine) { satDown = false; satFails = 0; if (LS.get('layer', 'auto') === 'auto') setLayer('auto'); } }, 60000);
-  map.on('load', () => { ready = true; setLayer(LS.get('layer', 'auto')); drawMe(); drawRoads(); renderNear(); if (navTarget) updateNav(true); });
+  setInterval(() => { if (satDown && navigator.onLine) { satDown = false; satFails = 0; applyLayer(); } }, 60000);
+  let mvT = 0; map.on('move', () => { const t = Date.now(); if (t - mvT > 90) { mvT = t; declutter(); } }); map.on('moveend', declSoon);
+  map.on('load', () => { ready = true; setLayer(LS.get('layer', 'map')); drawMe(); drawRoads(); drawAreas(); renderNear(); if (navTarget) updateNav(true); });
   if (TEST) window.__map = map;
 }
 const fc = f => ({ type: 'FeatureCollection', features: f });
 const src = id => (ready && map && map.getSource(id)) || { setData() {} };
 let satFails = 0, satDown = false, satOK = 0, satErr = '';
-if (LS.get('layerV', 0) < 2) { LS.set('layer', 'auto'); LS.set('layerV', 2); }
-function effLayer() { const l = LS.get('layer', 'auto'); if (l !== 'auto') return l; return (navigator.onLine && !satDown) ? 'sat' : 'site'; }
+if (LS.get('layerV', 0) < 3) { LS.set('layer', 'map'); LS.set('layerV', 3); }     // build 7: the drawn map is the main screen
+/* what is on screen: the drawn map, satellite pictures, or the site-map photo. Satellite needs signal; without it the drawn map shows instead. */
+function effLayer() { const l = LS.get('layer', 'map'); if (l === 'sat') return (navigator.onLine && !satDown) ? 'sat' : 'map'; return l === 'site' ? 'site' : 'map'; }
 const SITE_MAXZ = 15.5, SAT_MAXZ = 18.4;
 function zoomClass() {
   const z = map.getZoom(), el = map.getContainer();
   el.classList.toggle('z-lo', z < 12.6); el.classList.toggle('z-far', z < 11.3);
-  el.classList.toggle('lbl-off', !(effLayer() !== 'site' && LS.get('tLbl', true) && z >= 13));
+  const e = effLayer();
+  el.classList.toggle('lbl-off', !(e !== 'site' && LS.get('tLbl', true) && z >= (e === 'map' ? 11.3 : 13)));
+  declSoon();
 }
+/* labels never sit on top of each other: the more important one stays, the others wait until you zoom in.
+   Order: the place you tapped, where you are being guided, your assigned point, the nearest assembly area and muster point, saved places, pad names, then the rest. */
+function declutter() {
+  if (!map || !ready) return;
+  const W = innerWidth, H = innerHeight, items = [], nearIds = declutter.near || [];
+  for (const p of pts) {
+    const el = p.el; if (!el) continue;
+    let w = el.offsetWidth; if (!w) continue;                 // hidden by a switch or by zoom
+    const pt = map.project([p.lng, p.lat]); if (pt.x < -80 || pt.y < -80 || pt.x > W + 80 || pt.y > H + 80) continue;
+    let h = el.offsetHeight, x = pt.x - w / 2, y = pt.y - h / 2;
+    if (p.type === 'mp') { y = pt.y; const lb = el.lastChild, lw = lb ? lb.offsetWidth : 0; if (lw) { w = Math.max(w, lw); x = pt.x - w / 2; h = 14 + lb.offsetHeight; } }
+    else if (p.type === 'saved') y = pt.y - h;
+    const pr = p === sel ? 100 : p === navTarget ? 95 : p.id === assigned ? 90 : nearIds.includes(p.id) ? 80 : p.type === 'saved' ? 70 : p.type === 'mp' ? 40 : p.type === 'eaa' ? 30 : 50;
+    items.push({ el, x: x - 2, y: y - 2, w: w + 4, h: h + 4, pr });
+  }
+  items.sort((a, b) => b.pr - a.pr);
+  const kept = [];
+  for (const it of items) {
+    const hit = kept.some(k => it.x < k.x + k.w && k.x < it.x + it.w && it.y < k.y + k.h && k.y < it.y + it.h);
+    if (!hit) kept.push(it); it.el.classList.toggle('clash', hit);
+  }
+}
+function declSoon() { if (declSoon.q) return; declSoon.q = setTimeout(() => { declSoon.q = 0; declutter(); }, 60); }
 
 /* ---------- markers ---------- */
 function makeMarkers() {
@@ -708,7 +794,8 @@ function makeMarkers() {
     if (p.type === 'eaa') { el.className = 'm-eaa'; el.textContent = p.code; }
     else if (p.type === 'mp') { el.className = 'm-mp'; el.innerHTML = `<div class="tri"></div><div class="lb">${esc(p.code)}</div>`; }
     else if (p.type === 'saved') { el.className = 'm-saved'; el.innerHTML = '<div class="shape"></div>'; }
-    else { el.className = 'm-lbl'; el.textContent = p.type === 'pad' ? p.name.replace('Well Pad ', 'Pad ') : p.name; }
+    else if (p.type === 'pad' && /^Well Pad \S/.test(p.name)) { el.className = 'm-lbl m-pad'; el.innerHTML = `<span class="pfx">Pad </span>${esc(p.name.slice(9))}`; }   // zoomed out, only the number shows
+    else { el.className = 'm-lbl' + (p.type === 'pad' ? ' m-pad' : ''); el.textContent = p.name; }
     if (assigned === p.id) el.classList.add('star');
     el.addEventListener('click', ev => { ev.stopPropagation(); select(p); });
     const mk = new maplibregl.Marker({ element: el, anchor: p.type === 'mp' ? 'top' : p.type === 'saved' ? 'bottom' : 'center' }).setLngLat([p.lng, p.lat]).addTo(map);
@@ -723,25 +810,36 @@ function applyToggles() {
 }
 
 /* ---------- layers ---------- */
-function setLayer(l) {
+function setLayer(l, tapped) {
+  if (l !== 'sat' && l !== 'site') l = 'map';
   LS.set('layer', l);
   document.querySelectorAll('#laySeg button').forEach(b => b.classList.toggle('on', b.dataset.l === l));
-  $('blendRow').classList.toggle('hide', l !== 'both');
+  $('mapTt').textContent = l === 'map' ? 'Satellite' : 'Map';
+  applyLayer();
+  if (tapped && l === 'sat' && effLayer() !== 'sat') toast('No signal for satellite pictures. Showing the drawn map until it comes back.', 4000);
+}
+const MAP_LAYERS = ['ar-ind', 'ar-water', 'ar-bld', 'ar-rwy', 'm-case', 'm-hw-case', 'm-rd', 'm-hw'];
+function applyLayer() {
   if (!ready) return;
-  const e = effLayer(), sat = e !== 'site', site = e !== 'sat';
-  map.setLayoutProperty('sat', 'visibility', sat ? 'visible' : 'none');
-  map.setLayoutProperty('site', 'visibility', site ? 'visible' : 'none');
-  map.setPaintProperty('site', 'raster-opacity', e === 'both' ? LS.get('blend', 60) / 100 : 1);
-  const mz = sat ? SAT_MAXZ : SITE_MAXZ; map.setMaxZoom(mz); if (map.getZoom() > mz) map.easeTo({ zoom: mz });
-  if (l === 'sat' && !navigator.onLine) toast('No signal: satellite needs a connection. Site map still works.');
+  const e = effLayer(), noRoads = !(RG_REAL && RG_REAL.E.length), show = (id, on) => map.getLayer(id) && map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
+  show('sat', e === 'sat');
+  show('site', e === 'site' || (e === 'map' && noRoads));          // no roads on the phone yet: the photo keeps the screen from being empty
+  map.setPaintProperty('site', 'raster-opacity', e === 'map' ? 0.7 : 1);
+  map.setPaintProperty('bg', 'background-color', e === 'sat' ? BG_SAT : BG_MAP);
+  MAP_LAYERS.forEach(id => show(id, e === 'map'));
+  const old = e !== 'map' && LS.get('tRoads', true); ['roads-oc', 'roads-o', 'roads-dc', 'roads-d'].forEach(id => show(id, old));
+  show('m-name', e !== 'site');
+  map.setPaintProperty('m-name', 'text-color', e === 'sat' ? '#ffffff' : '#4d5156'); map.setPaintProperty('m-name', 'text-halo-color', e === 'sat' ? 'rgba(0,0,0,.75)' : '#ffffff');
+  const c = map.getContainer(); c.classList.toggle('lay-map', e === 'map'); c.classList.toggle('lay-sat', e === 'sat');
+  const mz = e === 'site' ? SITE_MAXZ : SAT_MAXZ; map.setMaxZoom(mz); if (map.getZoom() > mz) map.easeTo({ zoom: mz });
   zoomClass();
 }
 function satFailed(e) {
   satErr = (e && e.error && (e.error.status || e.error.message)) || 'tile error'; satFails++; clearTimeout(satFailed.t); satFailed.t = setTimeout(() => { satFails = 0; }, 15000);
-  if (satFails >= 6 && satOK === 0 && !satDown) { satDown = true; if (LS.get('layer', 'auto') === 'auto') { setLayer('auto'); toast('No satellite signal, switched to the site map'); } }
+  if (satFails >= 6 && satOK === 0 && !satDown) { satDown = true; if (LS.get('layer', 'map') === 'sat') { applyLayer(); if (!satFailed.told) { satFailed.told = true; toast('No satellite signal. Showing the drawn map until it comes back.', 4000); } } }
 }
-window.addEventListener('online', () => { satDown = false; satFails = 0; if (ready && LS.get('layer', 'auto') === 'auto') setLayer('auto'); if (D0 && roadsStale()) downloadRoads(false); });
-window.addEventListener('offline', () => { if (ready && LS.get('layer', 'auto') === 'auto') setLayer('auto'); });
+window.addEventListener('online', () => { satDown = false; satFails = 0; applyLayer(); if (D0 && roadsStale()) downloadRoads(false); });
+window.addEventListener('offline', () => applyLayer());
 /* ---------- GPS ---------- */
 let gpsWatch = null, lastFixT = 0;
 function startGPS() {
@@ -787,7 +885,7 @@ function onFix(pos) {
 let fixCount = 0;
 function updDbg() {
   const el = $('gpsDbg'); if (!el) return;
-  const lay = `Map: ${LS.get('layer', 'auto')} → ${ready ? effLayer() : '?'} · satellite tiles ok ${satOK}, failed ${satFails}${satErr ? ' (' + satErr + ')' : ''}. `;
+  const lay = `Map: ${LS.get('layer', 'map')} → ${ready ? effLayer() : '?'} · satellite tiles ok ${satOK}, failed ${satFails}${satErr ? ' (' + satErr + ')' : ''}. `;
   el.textContent = lay + (me ? `GPS fixes: ${fixCount} · last ${new Date(me.t).toLocaleTimeString()} · ${me.lat.toFixed(5)}, ${me.lng.toFixed(5)} ±${Math.round(me.acc)} m · speed ${me.speed == null || me.speed < 0 ? 'not reported' : me.speed.toFixed(1) + ' m/s'}${rec ? ' · recording' : ''}${lastErr ? ' · error: ' + lastErr : ''}` : `No GPS fix yet${lastErr ? ' · error: ' + lastErr : ''}`);
 }
 let headingFromCourse = false, hvx = 0, hvy = 1;
@@ -897,6 +995,8 @@ function roadWords(i) {
   if (i.r.off > OFF_OK) return `${fmtD(i.road)}, ${fmtD(i.r.off)} of it off road`;
   return `${fmtD(i.road)} by road`;
 }
+/* the same, short enough for one line of the nearest list */
+const rowWords = i => i.src === 'old' && roadMode !== 'old' ? 'by old-map road' : i.r.off > OFF_OK ? `+ ${fmtD(i.r.off)} off road` : 'by road';
 function ranked(type, n = 3) {
   return pts.filter(p => p.type === type).map(p => ({ p, i: roadInfo(p) })).filter(x => x.i)
     .sort((a, b) => a.i.straight - b.i.straight).slice(0, n);
@@ -906,7 +1006,7 @@ function ranked(type, n = 3) {
 let nearOpen = false;
 function rowHTML(p, i, extra = '') {
   const d = i ? fmtD(i.straight) : '';
-  const sub = i ? `${card(i.b)} ${arrow(i.b - (map ? map.getBearing() : 0))}${i.road != null ? ` · ${roadWords(i)}, ${etaOf(i)}` : ''}` : (p.near ? 'by ' + esc(p.near) : '');
+  const sub = i ? `${card(i.b)} ${arrow(i.b - (map ? map.getBearing() : 0))}${i.road != null ? ` · ${etaOf(i)} ${rowWords(i)}` : ''}` : (p.near ? 'by ' + esc(p.near) : '');
   return `<div class="row" data-id="${esc(p.id)}"><div class="ic ${p.type}">${p.type === 'eaa' ? esc(p.code) : p.type === 'mp' ? 'MP' : p.type === 'saved' ? '★' : ''}</div><div class="tx"><div class="t1">${extra}${esc(p.type === 'mp' ? p.code : p.type === 'eaa' ? 'Area ' + p.code : p.name)}${p.near ? ` <span style="font-weight:400;color:var(--sub)">· ${esc(p.near.replace('Well ', ''))}</span>` : ''}</div><div class="t2">${sub}</div></div><div class="rt"><b style="color:var(--ink)">${d}</b></div></div>`;
 }
 function renderNear() {
@@ -921,8 +1021,9 @@ function renderNear() {
   }
   else {
     const e = ranked('eaa', nearOpen ? 3 : 1), m = ranked('mp', nearOpen ? 3 : 1);
+    const ids = [e[0], m[0]].filter(Boolean).map(x => x.p.id); if (ids.join() !== (declutter.near || []).join()) { declutter.near = ids; declSoon(); }
     if (!nearOpen) {
-      h += `<div class="sh-h">Nearest to you (straight line) · tap for 3 of each</div>`;
+      h += `<div class="sh-h">Nearest to you · tap for more</div>`;
       if (assigned) { const a = pts.find(p => p.id === assigned); if (a) h += rowHTML(a, roadInfo(a), '★ '); }
       if (e[0]) h += rowHTML(e[0].p, e[0].i); if (m[0]) h += rowHTML(m[0].p, m[0].i);
     } else {
@@ -944,7 +1045,7 @@ const gmaps = p => `https://www.google.com/maps/dir/?api=1&destination=${p.lat.t
 /* ---------- place card ---------- */
 function select(p, fly) {
   if (sel && sel.el) sel.el.classList.remove('sel');
-  sel = p; if (p.el) p.el.classList.add('sel');
+  sel = p; if (p.el) p.el.classList.add('sel'); declSoon();
   $('results').classList.add('hide'); $('q').blur();
   renderCard();
   if (fly) { setFollow('off'); map.easeTo({ center: [p.lng, p.lat], zoom: Math.max(map.getZoom(), 14.5), padding: { bottom: sheetH() } }); }
@@ -952,7 +1053,7 @@ function select(p, fly) {
 function closeCard() {
   if (sel && sel.el) sel.el.classList.remove('sel');
   if (sel && sel.type === 'pin' && sel.mk) sel.mk.remove();
-  sel = null; $('card').classList.add('hide'); renderNear();
+  sel = null; $('card').classList.add('hide'); renderNear(); declSoon();
 }
 function renderCard() {
   const p = sel; if (!p) return;
@@ -1074,7 +1175,7 @@ function updateNav(fit) {
   const sec = i.r && isFinite(i.r.secs) ? i.r.secs : d / ((+LS.get('speed', 30) || 30) / 3.6), arr = new Date(Date.now() + sec * 1000);
   $('navEta').textContent = d < 40 ? 'Arrived' : S ? fmtS(sec) : fmtD(d);
   $('navG').href = gmaps(p); $('navG').classList.toggle('hide', !!S); $('stepsB').classList.toggle('hide', !S);
-  $('navSub').textContent = S ? `${fmtD(d)}${unconf ? ' · old map, unconfirmed' : ''} · arrive ${arr.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : 'straight line · no road route';
+  $('navSub').textContent = S ? `${fmtD(d)}${unconf ? ' · old map, unconfirmed' : ''} · ${arr.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : 'straight line · no road route';
   if (!$('steps').classList.contains('hide')) renderSteps();
   sizeSheet();
   try { speakNav(S, d, p, fit === true); } catch (e) { noteErr('voice', e); }
@@ -1155,14 +1256,14 @@ $('locb').onclick = () => {
 };
 $('cmpb').onclick = () => { if (follow === 'heading' || follow === 'nav') setFollow('follow'); map.easeTo({ bearing: 0, duration: 400 }); };
 $('layb').onclick = () => {
-  $('speed').value = LS.get('speed', 30); $('theme').value = LS.get('theme', 'auto'); $('blend').value = LS.get('blend', 60);
+  $('speed').value = LS.get('speed', 30); $('theme').value = LS.get('theme', 'auto');
   ['tEaa', 'tMp', 'tLbl', 'tSaved'].forEach(k => $(k).checked = LS.get(k, true));
-  setLayer(LS.get('layer', 'auto')); updDbg(); renderRoadPanel(); $('layers').classList.remove('hide');
+  setLayer(LS.get('layer', 'map')); updDbg(); renderRoadPanel(); $('layers').classList.remove('hide');
 };
 $('layX').onclick = () => $('layers').classList.add('hide');
 $('layers').onclick = e => { if (e.target.id === 'layers') $('layers').classList.add('hide'); };
-document.querySelectorAll('#laySeg button').forEach(b => b.onclick = () => setLayer(b.dataset.l));
-$('blend').oninput = e => { LS.set('blend', +e.target.value); if (ready) map.setPaintProperty('site', 'raster-opacity', +e.target.value / 100); };
+document.querySelectorAll('#laySeg button').forEach(b => b.onclick = () => setLayer(b.dataset.l, true));
+$('mapT').onclick = () => setLayer(LS.get('layer', 'map') === 'map' ? 'sat' : 'map', true);
 ['tEaa', 'tMp', 'tLbl', 'tSaved'].forEach(k => $(k).onchange = e => { LS.set(k, e.target.checked); applyToggles(); });
 $('speed').onchange = e => { const v = Math.max(5, Math.min(100, +e.target.value || 30)); LS.set('speed', v); renderNear(); };
 $('theme').onchange = e => { LS.set('theme', e.target.value); applyTheme(); };
@@ -1219,13 +1320,14 @@ $('addLL').onclick = async () => {
   saveSpot(ll, n);
   map.easeTo({ center: [ll.lng, ll.lat], zoom: 12, duration: 600 });
 };
-const BUILD = 'beta build 6';
+const BUILD = 'beta build 7';
 function roadReport() {
   const G = RG_REAL, L = [`SAGD Maps ${BUILD} · ${new Date().toISOString().slice(0, 16)}`, `mode ${roadMode} (setting ${LS.get('roadSrc', 'auto')})`];
   if (!osm) L.push('OpenStreetMap roads: none downloaded' + (roadErr ? ` (last error: ${roadErr})` : ''));
   else { const h = {}; let ow = 0, no = 0, np = 0; osm.ways.forEach(w => { h[w.h] = (h[w.h] || 0) + 1; if (w.o) ow++; if (w.a === "no") no++; np += w.p.length; });
     L.push(`OSM: ${osm.ways.length} ways, ${np} points, v${osm.v || 1}, downloaded ${new Date(osm.t).toISOString().slice(0, 16)}`, `box ${osm.box ? [osm.box.s, osm.box.w, osm.box.n, osm.box.e].join(',') : 'site only'}`, 'types ' + Object.entries(h).sort((a, b) => b[1] - a[1]).map(([k, v]) => k + ':' + v).join(' '), `one-way ${ow}, no-access ${no}`); }
   L.push(`old map ${RG_OLD ? Math.round(RG_OLD.km) : 0} km · drives ${tracks.length}`);
+  { const h = {}; (osmx ? osmx.f : []).forEach(a => { h[a.k] = (h[a.k] || 0) + 1; }); L.push(`screen ${LS.get('layer', 'map')} -> ${ready ? effLayer() : '?'} · map detail ${osmx ? JSON.stringify(h) : 'none'} · places ${pts.length}`); }
   if (G && G.E.length) {
     // groups of roads that join up; two places in different groups have no road route between them
     const par = Array.from({ length: G.N }, (_, i) => i), find = x => { while (par[x] !== x) x = par[x] = par[par[x]]; return x; };
@@ -1302,7 +1404,7 @@ window.addEventListener('resize', () => { sizeSheet(); if (me && follow !== 'off
 setInterval(() => { if (meMarker) meMarker.getElement().classList.toggle('stale', Date.now() - lastFixT > 30000); updDbg(); }, 10000);
 if (TEST) window.__dotOffset = () => { const d = document.querySelector('#me .dot'); if (!d || !me) return null; const r = d.getBoundingClientRect(), c = map.getContainer().getBoundingClientRect(), p = map.project(meMarker.getLngLat()), q = map.project([me.mlng, me.mlat]); return { dx: Math.round(r.left + r.width / 2 - (c.left + p.x)), dy: Math.round(r.top + r.height / 2 - (c.top + p.y)), lagM: Math.round(dist(P(meMarker.getLngLat().lat, meMarker.getLngLat().lng), me.xy)) }; };
 if (TEST) window.__markerOffsets = () => { const c = map.getContainer().getBoundingClientRect(); let worst = 0, n = 0; for (const p of pts) { if (!p.el || p.el.offsetParent === null) continue; const r = p.el.getBoundingClientRect(), q = map.project([p.lng, p.lat]); let ax = r.left + r.width / 2, ay = r.top + r.height / 2; if (p.type === 'mp') ay = r.top; if (p.type === 'saved') ay = r.bottom; const d = Math.hypot(ax - (c.left + q.x), ay - (c.top + q.y)); worst = Math.max(worst, d); n++; } return { n, worstPx: Math.round(worst) }; };
-if (TEST) window.__state = () => ({ layer: LS.get('layer', 'auto'), eff: effLayer(), satOK, satFails, follow, bearing: Math.round(map.getBearing()) });
+if (TEST) window.__state = () => ({ layer: LS.get('layer', 'map'), eff: effLayer(), satOK, satFails, follow, bearing: Math.round(map.getBearing()) });
 if (TEST) {
 window.__sagdFix = pos => onFix(pos); // test hook: feed a GPS fix
 window.__roads = () => ({ mode: roadMode, real: RG_REAL && { nodes: RG_REAL.N, edges: RG_REAL.E.length, km: RG_REAL.km, osmKm: RG_REAL.osmKm, drvKm: RG_REAL.drvKm, newKm: RG_REAL.newKm }, oldKm: RG_OLD && RG_OLD.km, tracks: tracks.length, rec: rec && { n: rec.p.length, len: rec.len }, steps: navSteps && navSteps.steps.map(s => ({ d: Math.round(s.d), text: s.text })) });

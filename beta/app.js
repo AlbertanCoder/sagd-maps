@@ -431,7 +431,8 @@ function areaChanged() {
 }
 function mapBounds() {
   const m = D0.meta.bounds, a = areaBox();
-  return [[Math.min(m[0][0], a.w - 0.05), Math.min(m[0][1], a.s - 0.05)], [Math.max(m[1][0], a.e + 0.05), Math.max(m[1][1], a.n + 0.05)]];
+  // room to zoom right out and see the region (about 1.5 degrees each way), still fenced so you cannot get lost on the other side of the world
+  return [[Math.max(-180, Math.min(m[0][0], a.w) - 2.6), Math.max(-85, Math.min(m[0][1], a.s) - 1.5)], [Math.min(180, Math.max(m[1][0], a.e) + 2.6), Math.min(85, Math.max(m[1][1], a.n) + 1.5)]];
 }
 /* what goes to the road server: the box rounded outward to 0.01° (about 1 km), so the exact map extent is not sent */
 const roundBox = b => ({ w: Math.floor(b.w * 100) / 100, s: Math.floor(b.s * 100) / 100, e: Math.ceil(b.e * 100) / 100, n: Math.ceil(b.n * 100) / 100 });
@@ -730,7 +731,7 @@ function initMap(img) {
       ]
     },
     bounds: [[m.overlay[0][0], m.overlay[2][1]], [m.overlay[1][0], m.overlay[0][1]]],
-    fitBoundsOptions: { padding: 20 }, maxBounds: mapBounds(), minZoom: 8, maxZoom: SAT_MAXZ,
+    fitBoundsOptions: { padding: 20 }, maxBounds: mapBounds(), minZoom: 6, maxZoom: SAT_MAXZ,
     pitchWithRotate: false, touchPitch: false, dragRotate: true
   });
   map.touchZoomRotate.enableRotation();
@@ -1356,7 +1357,7 @@ $('addLL').onclick = async () => {
   saveSpot(ll, n);
   map.easeTo({ center: [ll.lng, ll.lat], zoom: 12, duration: 600 });
 };
-const BUILD = 'beta build 9';
+const BUILD = 'beta build 10';
 function roadReport() {
   const G = RG_REAL, L = [`SAGD Maps ${BUILD} · ${new Date().toISOString().slice(0, 16)}`, `mode ${roadMode} (setting ${LS.get('roadSrc', 'auto')})`];
   if (!osm) L.push('OpenStreetMap roads: none downloaded' + (roadErr ? ` (last error: ${roadErr})` : ''));

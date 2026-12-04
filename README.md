@@ -19,6 +19,9 @@ A personal, phone-first GPS map in the style of Google Maps. It shows your live 
 - Roads were traced from imagery. A few gravel roads or closures may be missing or out of date.
 - Satellite imagery is not cached for offline use.
 
+## Main app = the real-roads version (since build 11, 4 Dec 2026)
+The main app at the repo root now runs the version that was tested in `beta/`: drawn map, real roads, turn-by-turn, Google Maps hand-off. The old hand-traced-only app is gone. `beta/` stays as a mirror of the same code so an already installed beta icon keeps working; new work lands there first.
+
 ## Beta: real roads (`/beta/`)
 A test copy at `beta/` that leaves the main app alone. It uses the same `data.bin` and passcode. On an iPhone, add it to the Home Screen and use that icon: it keeps its own storage, so it asks for the passcode once more.
 - **Real roads:** with signal, the phone downloads OpenStreetMap roads for the lease and keeps them offline. Directions follow those roads instead of the hand-traced ones. One-way roads are respected.
@@ -33,4 +36,4 @@ A test copy at `beta/` that leaves the main app alone. It uses the same `data.bi
 
 **Personal aid only. It is not an official emergency plan.** Follow your site's ERP, your supervisor and radio calls.
 
-Map rendering: [MapLibre GL JS](https://maplibre.org) (BSD-3, see `vendor/MAPLIBRE-LICENSE.txt`). Satellite imagery: Esri World Imagery. Road-name font in the beta: Noto Sans (SIL Open Font License, see `beta/fonts/OFL.txt`).
+Map rendering: [MapLibre GL JS](https://maplibre.org) (BSD-3, see `vendor/MAPLIBRE-LICENSE.txt`). Satellite imagery: Esri World Imagery. Road-name font: Noto Sans (SIL Open Font License, see `fonts/OFL.txt`).

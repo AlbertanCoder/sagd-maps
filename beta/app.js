@@ -37,8 +37,11 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
 function applyTheme() {
   const t = LS.get('theme', 'auto'), h = new Date().getHours();
   const dark = t === 'dark' || (t === 'auto' && ((window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches) || h >= 17 || h < 8));
+  const was = document.documentElement.classList.contains('dark');
   document.documentElement.classList.toggle('dark', dark);
+  if (was !== dark && onTheme) onTheme();          // the drawn map follows the theme (night map)
 }
+let onTheme = null;
 applyTheme(); setInterval(applyTheme, 60000);
 
 /* ---------- unlock / decrypt ---------- */
@@ -819,21 +822,34 @@ function setLayer(l, tapped) {
   if (tapped && l === 'sat' && effLayer() !== 'sat') toast('No signal for satellite pictures. Showing the drawn map until it comes back.', 4000);
 }
 const MAP_LAYERS = ['ar-ind', 'ar-water', 'ar-bld', 'ar-rwy', 'm-case', 'm-hw-case', 'm-rd', 'm-hw'];
+/* drawn-map colours, day and night: [layer, paint property, day, night] */
+const PAL = [
+  ['ar-ind', 'fill-color', '#e7dfcd', '#2e3542'], ['ar-ind', 'fill-outline-color', '#cbbf9f', '#434d5e'],
+  ['ar-water', 'fill-color', '#a8d2ee', '#16263b'], ['ar-water', 'fill-outline-color', '#8fbfe0', '#1d3350'],
+  ['ar-bld', 'fill-color', '#cfc9bd', '#3a4352'], ['ar-bld', 'fill-outline-color', '#b5ae9f', '#4a5466'],
+  ['ar-rwy', 'line-color', '#c3c5cf', '#4a5364'],
+  ['m-case', 'line-color', ['case', ['==', ['get', 'k'], 'drv'], '#5fb3a3', '#a4a9b1'], ['case', ['==', ['get', 'k'], 'drv'], '#2f8f80', '#161c25']],
+  ['m-rd', 'line-color', '#ffffff', '#566173'], ['m-hw-case', 'line-color', '#e0a030', '#3d3524'], ['m-hw', 'line-color', '#fbdc7c', '#8a7648']
+];
+const BG_NIGHT = '#222a35';
 function applyLayer() {
   if (!ready) return;
   const e = effLayer(), noRoads = !(RG_REAL && RG_REAL.E.length), show = (id, on) => map.getLayer(id) && map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
   show('sat', e === 'sat');
   show('site', e === 'site' || (e === 'map' && noRoads));          // no roads on the phone yet: the photo keeps the screen from being empty
   map.setPaintProperty('site', 'raster-opacity', e === 'map' ? 0.7 : 1);
-  map.setPaintProperty('bg', 'background-color', e === 'sat' ? BG_SAT : BG_MAP);
+  const night = document.documentElement.classList.contains('dark');
+  map.setPaintProperty('bg', 'background-color', e === 'sat' ? BG_SAT : night ? BG_NIGHT : BG_MAP);
+  if (e === 'map' && applyLayer.pal !== night) { applyLayer.pal = night; PAL.forEach(([id, prop, day, nt]) => map.setPaintProperty(id, prop, night ? nt : day)); }
   MAP_LAYERS.forEach(id => show(id, e === 'map'));
   const old = e !== 'map' && LS.get('tRoads', true); ['roads-oc', 'roads-o', 'roads-dc', 'roads-d'].forEach(id => show(id, old));
   show('m-name', e !== 'site');
-  map.setPaintProperty('m-name', 'text-color', e === 'sat' ? '#ffffff' : '#4d5156'); map.setPaintProperty('m-name', 'text-halo-color', e === 'sat' ? 'rgba(0,0,0,.75)' : '#ffffff');
+  map.setPaintProperty('m-name', 'text-color', e === 'sat' ? '#ffffff' : night ? '#d5dbe6' : '#4d5156'); map.setPaintProperty('m-name', 'text-halo-color', e === 'sat' ? 'rgba(0,0,0,.75)' : night ? '#1a212b' : '#ffffff');
   const c = map.getContainer(); c.classList.toggle('lay-map', e === 'map'); c.classList.toggle('lay-sat', e === 'sat');
   const mz = e === 'site' ? SITE_MAXZ : SAT_MAXZ; map.setMaxZoom(mz); if (map.getZoom() > mz) map.easeTo({ zoom: mz });
   zoomClass();
 }
+onTheme = () => applyLayer();
 function satFailed(e) {
   satErr = (e && e.error && (e.error.status || e.error.message)) || 'tile error'; satFails++; clearTimeout(satFailed.t); satFailed.t = setTimeout(() => { satFails = 0; }, 15000);
   if (satFails >= 6 && satOK === 0 && !satDown) { satDown = true; if (LS.get('layer', 'map') === 'sat') { applyLayer(); if (!satFailed.told) { satFailed.told = true; toast('No satellite signal. Showing the drawn map until it comes back.', 4000); } } }
@@ -1267,12 +1283,31 @@ $('mapT').onclick = () => setLayer(LS.get('layer', 'map') === 'map' ? 'sat' : 'm
 ['tEaa', 'tMp', 'tLbl', 'tSaved'].forEach(k => $(k).onchange = e => { LS.set(k, e.target.checked); applyToggles(); });
 $('speed').onchange = e => { const v = Math.max(5, Math.min(100, +e.target.value || 30)); LS.set('speed', v); renderNear(); };
 $('theme').onchange = e => { LS.set('theme', e.target.value); applyTheme(); };
+$('layX2').onclick = () => $('layers').classList.add('hide');
+/* iPhone: after the keyboard closes the whole page can stay slid up, hiding the top of the screen. Put it back. */
+const snapBack = () => setTimeout(() => { const a = document.activeElement; if (!a || !/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) window.scrollTo(0, 0); }, 120);
+document.addEventListener('focusout', snapBack);
+if (window.visualViewport) window.visualViewport.addEventListener('resize', snapBack);
 $('lockB').onclick = async () => { if (await ask('Lock app?', 'This phone will need the passcode again. Your saved spots stay.', false)) { LS.del('key'); location.reload(); } };
 $('sosb').onclick = $('navSos').onclick = () => { $('sos').classList.remove('hide'); renderSOS(); if (!me) startGPS(); };
 $('sosX').onclick = () => $('sos').classList.add('hide');
 $('sosCopy').onclick = () => { const t = $('sosRead').innerText; (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('Location copied'), () => toast('Copy failed. Read it out instead.')); };
 
 /* ---------- roads panel ---------- */
+/* trust check: how many site places can the real roads actually reach? A place counts when a real road passes within
+   OFF_FALLBACK of it and that road joins the main road network. The rest fall back to the old map or a straight line. */
+function reachStats() {
+  const G = RG_REAL; if (!G || !G.E.length) return null;
+  if (reachStats.g === G && reachStats.n === pts.length) return reachStats.v;
+  const par = Array.from({ length: G.N }, (_, i) => i), find = x => { while (par[x] !== x) x = par[x] = par[par[x]]; return x; };
+  G.E.forEach(e => { par[find(e.a)] = find(e.b); });
+  const km = new Map(); G.E.forEach(e => { const c = find(e.a); km.set(c, (km.get(c) || 0) + e.len); });
+  let main = -1, best = -1; km.forEach((v, c) => { if (v > best) { best = v; main = c; } });
+  const site = pts.filter(q => q.type !== 'saved' && q.type !== 'pin'), miss = [];
+  for (const q of site) { const sn = snap(q.xy, OFF_FALLBACK, G); if (!sn || find(G.E[sn.ei].a) !== main) miss.push(q.name); }
+  reachStats.g = G; reachStats.n = pts.length;
+  return reachStats.v = { of: site.length, n: site.length - miss.length, miss };
+}
 function renderRoadPanel() {
   const el = $('roadInfo'); if (!el || !D0) return;
   const pref = LS.get('roadSrc', 'auto');
@@ -1282,6 +1317,7 @@ function renderRoadPanel() {
   h += osm ? `OpenStreetMap: ${osm.ways.length} roads, ${R ? Math.round(R.osmKm) : 0} km · downloaded ${esc(dt)}<br>` : `OpenStreetMap roads: not downloaded yet${downloadRoads.busy ? ' (downloading…)' : ''}<br>`;
   h += `Your drives: ${tracks.length} saved${rec ? ' + 1 recording now' : ''} · ${R ? R.drvKm.toFixed(1) : 0} km of road confirmed, ${R ? R.newKm.toFixed(1) : 0} km of new road<br>`;
   h += `Old traced map: ${RG_OLD ? Math.round(RG_OLD.km) : 0} km`;
+  { const rs = reachStats(); if (rs) h += `<br><b>Real road routes reach ${rs.n} of ${rs.of} places.</b>${rs.n < rs.of ? ' The others use the old map or a straight line, and the app says so when it does.' : ''}`; }
   if (pref === 'auto' && roadMode === 'old' && R && R.E.length) h += `<br>Auto picks the old map because real roads only cover ${Math.round(R.km)} km so far. Tap "Real roads" to use them anyway.`;
   if (roadErr) h += `<br><span style="color:var(--red)">Last download failed: ${esc(roadErr)}</span>`;
   el.innerHTML = h;
@@ -1320,7 +1356,7 @@ $('addLL').onclick = async () => {
   saveSpot(ll, n);
   map.easeTo({ center: [ll.lng, ll.lat], zoom: 12, duration: 600 });
 };
-const BUILD = 'beta build 7';
+const BUILD = 'beta build 8';
 function roadReport() {
   const G = RG_REAL, L = [`SAGD Maps ${BUILD} · ${new Date().toISOString().slice(0, 16)}`, `mode ${roadMode} (setting ${LS.get('roadSrc', 'auto')})`];
   if (!osm) L.push('OpenStreetMap roads: none downloaded' + (roadErr ? ` (last error: ${roadErr})` : ''));
@@ -1340,6 +1376,7 @@ function roadReport() {
     pts.filter(q => q.type === 'saved').forEach((q, i) => { const sn = where(`saved ${i + 1}`, q.xy, q.lat, q.lng); if (sn && D) { const r = routeTo(D, sn); L.push(`  route from me: ${r ? (r.real / 1000).toFixed(1) + ' km, ' + fmtS(r.secs) : 'NONE'}`); } });
     const c = pts.filter(q => q.type !== 'saved' && q.type !== 'pin'), far = c.filter(q => { const sn = snap(q.xy, 6000, G); return !sn || sn.d > 150; }).length;
     L.push(`site points ${c.length}: ${far} are more than 150 m from any real road`);
+    { const rs = reachStats(); if (rs) { L.push(`real road routes reach ${rs.n} of ${rs.of} places`); if (rs.miss.length) L.push('not reached: ' + rs.miss.slice(0, 40).join(', ') + (rs.miss.length > 40 ? ` … +${rs.miss.length - 40} more` : '')); } }
   } else L.push('real graph: empty');
   return L.join('\n');
 }

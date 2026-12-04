@@ -21,6 +21,8 @@
 html,body{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 #gpsDbg{font-size:12px;color:var(--sub);padding:4px 0;-webkit-user-select:text;user-select:text}
 html,body{margin:0;height:100%;overflow:hidden;background:#dfe3dc;color:var(--ink);font:16px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-user-select:none;user-select:none}
+html,body{overscroll-behavior:none}
+body{position:fixed;inset:0;width:100%}   /* the page itself never scrolls or slides */
 #map{position:fixed;inset:0}
 button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .hide{display:none!important}
@@ -31,7 +33,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 #q{flex:1;min-width:0;border:0;outline:0;background:transparent;color:var(--ink);font-size:17px;padding:0 10px;height:100%;-webkit-user-select:text;user-select:text}
 #qx{width:44px;height:44px;border-radius:22px;font-size:22px;color:var(--sub)}
 #sosb{flex:none;width:64px;height:56px;border-radius:28px;background:var(--red);color:#fff;font-weight:800;letter-spacing:.5px;box-shadow:var(--sh);font-size:17px}
-#results{position:fixed;left:10px;right:10px;top:calc(72px + var(--safe-t));max-height:55vh;overflow:auto;background:var(--card);border-radius:16px;box-shadow:var(--sh);z-index:6}
+#results{position:fixed;left:10px;right:10px;top:calc(72px + var(--safe-t));max-height:55vh;overflow:auto;overscroll-behavior:contain;background:var(--card);border-radius:16px;box-shadow:var(--sh);z-index:6}
 .row{display:flex;align-items:center;gap:12px;min-height:60px;padding:8px 16px;border-bottom:1px solid var(--line)}
 .row:last-child{border-bottom:0}
 .row .ic{flex:none;width:34px;height:34px;border-radius:17px;display:grid;place-items:center;font-size:12px;font-weight:800}
@@ -89,7 +91,7 @@ label.tog{cursor:pointer}
 .legend span{display:inline-flex;align-items:center;gap:6px}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--sheet-h,150px) + 80px);background:#323232;color:#fff;padding:12px 18px;border-radius:10px;z-index:20;font-size:15px;max-width:90vw}
 /* bottom sheet */
-#sheet{position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--card);border-radius:18px 18px 0 0;box-shadow:0 -2px 10px rgba(0,0,0,.25);padding:6px 0 calc(6px + var(--safe-b));max-height:72vh;overflow:auto}
+#sheet{position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--card);border-radius:18px 18px 0 0;box-shadow:0 -2px 10px rgba(0,0,0,.25);padding:6px 0 calc(6px + var(--safe-b));max-height:72vh;overflow:auto;overscroll-behavior:contain}
 .grab{width:40px;height:5px;border-radius:3px;background:var(--line);margin:4px auto 6px}
 .sh-h{padding:2px 16px 8px;font-size:13px;color:var(--sub);text-transform:none}
 .sec{padding:10px 16px 4px;font-size:14px;font-weight:700;color:var(--sub)}
@@ -110,7 +112,10 @@ a.btn{text-decoration:none;color:var(--ink)}
 #card{position:relative}
 /* overlays */
 .ov{position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center}
-.ov .box{background:var(--card);color:var(--ink);width:100%;max-width:560px;border-radius:18px 18px 0 0;padding:18px 18px calc(18px + var(--safe-b));max-height:92vh;overflow:auto;-webkit-user-select:text;user-select:text}
+.ov .box{background:var(--card);color:var(--ink);width:100%;max-width:560px;border-radius:18px 18px 0 0;padding:18px 18px calc(18px + var(--safe-b));max-height:92vh;max-height:calc(100% - var(--safe-t) - 10px);overflow:auto;overscroll-behavior:contain;-webkit-user-select:text;user-select:text}
+#layers .box{padding-top:0}
+.ovh{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;background:var(--card);padding:12px 0 10px;margin-bottom:6px;border-bottom:1px solid var(--line)}
+.ovh h2{margin:0}.ovh .btn{height:44px;padding:0 20px}
 .ov h2{margin:0 0 8px;font-size:22px}
 .ov p{margin:8px 0}
 .ov input[type=text],.ov input[type=password],.ov input[type=number]{width:100%;height:56px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-size:18px;padding:0 14px}
@@ -143,6 +148,11 @@ input[type=range]{width:100%;height:40px}
 .z-lo .m-lbl .pfx{display:none}
 .z-lo.lay-map .m-lbl{padding:1px 4px;font-size:11px}
 .clash{visibility:hidden!important;pointer-events:none}
+/* easier to hit with a thumb: each label takes taps a little outside its edge */
+.m-lbl::after,.m-eaa::after,.m-mp::after,.m-saved::after{content:"";position:absolute;inset:-12px}
+/* night map */
+.dark .lay-map .m-lbl{background:#2d3138;border-color:#5f6670;color:#e8eaed}
+.dark .lay-map .m-lbl.m-pad{background:#4a3f1e;border-color:#93803f;color:#ffe9a8}
 .m-saved{width:22px;height:26px;cursor:pointer}.m-saved .shape{width:22px;height:22px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:#8430ce;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.5)}
 .m-pin{width:26px;height:30px}.m-pin .shape{width:26px;height:26px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:var(--red);border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.5)}
 .star::after{content:"★";position:absolute;right:-12px;top:-12px;color:#f9ab00;font-size:18px;text-shadow:0 0 2px #000}
@@ -226,6 +236,7 @@ input[type=range]{width:100%;height:40px}
 </div></div>
 
 <div id="layers" class="ov hide"><div class="box">
+  <div class="ovh"><h2>Settings</h2><button class="btn pri" id="layX2">Done</button></div>
   <h2>Map</h2>
   <div class="seg" id="laySeg"><button data-l="map">Map</button><button data-l="sat">Satellite</button><button data-l="site">Site photo</button></div>
   <p id="satNote" style="font-size:13px;color:var(--sub)">Map: drawn from real roads, works with no signal. Satellite: real pictures, needs signal. Site photo: the photo of the printed map.</p>
@@ -247,7 +258,7 @@ input[type=range]{width:100%;height:40px}
   <p style="font-size:14px;color:var(--sub);margin:4px 0">Save camp or the gate once and you get directions there and back. Saved places stay on this phone. Roads to them download next time you have signal.</p>
   <button class="btn wide" id="saveHere">Save where I am now</button>
   <button class="btn wide" id="addLL">Add a place by coordinates</button>
-  <h2 style="margin-top:18px">Settings</h2>
+  <h2 style="margin-top:18px">Other</h2>
   <div class="tog"><span>Driving speed on site roads, for ETA (km/h)<br><small style="color:var(--sub)">Highways use their own speed.</small></span><input type="number" id="speed" min="5" max="100" step="5" style="width:90px;height:44px"></div>
   <div class="tog"><span>Theme</span><select id="theme" style="height:44px;font-size:16px"><option value="auto">Auto (dark at night)</option><option value="light">Light</option><option value="dark">Dark</option></select></div>
   <button class="btn wide" id="alignB">Check alignment here</button>
@@ -255,7 +266,7 @@ input[type=range]{width:100%;height:40px}
   <button class="btn wide warn" id="lockB">Lock app on this phone</button>
   <p class="foot" id="mapInfo" style="padding:10px 0"></p>
   <div id="gpsDbg"></div>
-  <p class="foot" id="build" style="padding:0 0 4px">Beta build 7 · 3 Dec 2026</p>
+  <p class="foot" id="build" style="padding:0 0 4px">Beta build 8 · 3 Dec 2026</p>
   <button class="btn pri wide" id="layX">Done</button>
 </div></div>
 

@@ -1,4 +1,4 @@
-const V = 'sagd-beta-7';
+const V = 'sagd-beta-8';
 const FILES = ['./', 'index.html', 'app.js', 'fonts/ns/0-255.pbf', '../data.bin', 'manifest.webmanifest', '../vendor/maplibre-gl.js', '../vendor/maplibre-gl.css', '../icons/icon-180.png', '../icons/icon-192.png', '../icons/icon-512.png'];
 const WAIT_MS = 2500; // how long to give the network before using the saved copy (a weak signal can hang for a minute)
 let slowUntil = 0;

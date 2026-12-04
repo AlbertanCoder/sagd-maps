@@ -177,6 +177,13 @@ function snap(xy, maxR = 6000, G = RG) {
 /* ---------- real roads: OpenStreetMap + roads learned from your drives ---------- */
 let osm = null, tracks = [], roadErr = '';
 const HWF = { motorway: 1, trunk: 1, primary: 1, secondary: 1, tertiary: 1, unclassified: 1, residential: 1.05, service: 1.15, track: 1.25 };
+/* A "track" in OpenStreetMap can be a real lease road or a bush cutline. Until you have driven it, it costs 4x its length,
+   so it is only used when there is no proper road, and the directions warn you. */
+const TRACK_PEN = 4;
+/* speeds (km/h) for roads OUTSIDE the site that carry no posted speed in OpenStreetMap; roads on site use your site speed setting */
+const OFFSITE = { unclassified: 70, road: 60, residential: 40, living_street: 20, service: 30, track: 25 };
+/* never driven on: closed to vehicles, or only there in winter (ice and winter roads), or a river ford */
+const noGo = w => w.a === 'no' || !!w.x || SKIP_HW.test(w.h);
 const hcOf = h => /^(motorway|trunk|primary|secondary)(_link)?$/.test(h) ? 'hw' : /^(tertiary|unclassified|residential|road|living_street)(_link)?$/.test(h) ? 'rd' : h === 'service' ? 'sv' : 'tk';   // how a road is drawn
 const SPD = { motorway: 100, trunk: 90, primary: 80, secondary: 70, tertiary: 60, motorway_link: 60, trunk_link: 60, primary_link: 50, secondary_link: 50, tertiary_link: 40 };   // km/h for the ETA; other roads use your speed setting
 const keyLL = p => p[0].toFixed(7) + ',' + p[1].toFixed(7);
@@ -194,12 +201,14 @@ function simplify(xy, tol) {
 const MATCH_M = 22, NEWROAD_M = 60, JOIN_M = 10, GAP_M = 150;
 function buildRealGraph() {
   // tidy the downloaded roads first: no repeated points, no zero-length roads, no exact duplicates
-  const polys = [], seenWay = new Set();
+  const polys = [], seenWay = new Set(), sb = D0 ? siteBox() : null;
   for (const w of (osm ? osm.ways : [])) {
+    if (noGo(w)) continue;
     const ll = []; for (const q of w.p) { const l = ll[ll.length - 1]; if (!l || l[0] !== q[0] || l[1] !== q[1]) ll.push(q); }
     if (ll.length < 2) continue;
+    const mid = ll[ll.length >> 1], off = !!sb && !inBox(sb, mid[0], mid[1]), trk = hcOf(w.h) === 'tk';
     const ks = ll.map(keyLL), k1 = ks.join(';'); if (seenWay.has(k1) || seenWay.has(ks.reverse().join(';'))) continue; seenWay.add(k1);
-    polys.push({ ll, src: 'osm', name: w.n, hc: hcOf(w.h), ow: w.o || 0, sp: w.ms >= 10 && w.ms <= 130 ? w.ms : SPD[w.h] || 0, f: (HWF[w.h] || 1.2) * (w.a === 'no' ? 3 : 1) * (w.tt === 'grade5' ? 2 : w.tt === 'grade4' ? 1.5 : 1), iv: [], ins: [], pre: null, post: null });
+    polys.push({ ll, src: 'osm', name: w.n, hc: hcOf(w.h), ow: w.o || 0, sp: w.ms >= 10 && w.ms <= 130 ? w.ms : SPD[w.h] || (off ? OFFSITE[w.h] || 0 : 0), f0: HWF[w.h] || 1.2, f: (HWF[w.h] || 1.2) * (trk ? TRACK_PEN : 1) * (w.tt === 'grade5' ? 2 : w.tt === 'grade4' ? 1.5 : 1), iv: [], ins: [], pre: null, post: null });
   }
   const C = 100, grid = new Map();
   const index = pi => { const pl = polys[pi]; pl.xy = pl.ll.map(q => P(q[0], q[1])); pl.cum = [0]; for (let s = 0; s < pl.xy.length - 1; s++) { pl.cum.push(pl.cum[s] + dist(pl.xy[s], pl.xy[s + 1])); gridAdd(grid, C, pl.xy[s], pl.xy[s + 1], pi * 65536 + s); } };
@@ -300,7 +309,7 @@ function buildRealGraph() {
     }
     if (pl.post) { out.push(pl.post); al.push(tot + 1); }
     const sd = []; for (let i = 0; i < out.length - 1; i++) { const m = (al[i] + al[i + 1]) / 2; sd.push(pl.src === 'drv' || iv.some(([x, y]) => m >= x && m <= y) ? 1 : 0); }
-    return { ll: out, sd, src: pl.src, name: pl.name, hc: pl.hc, f: pl.f, ow: pl.ow, sp: pl.sp || 0 };
+    return { ll: out, sd, src: pl.src, name: pl.name, hc: pl.hc, f: pl.f, f0: pl.f0, ow: pl.ow, sp: pl.sp || 0 };
   });
   // 4. junctions = points shared by roads; split every road at them
   const c2 = new Map(); fin.forEach(pl => { let pk = null; pl.ll.forEach(q => { const k = keyLL(q); if (k === pk) return; pk = k; c2.set(k, (c2.get(k) || 0) + 1); }); });
@@ -318,7 +327,7 @@ function buildRealGraph() {
       if (a === b && tl < 0.5) { st = i; continue; }   // zero-length scrap
       const drv = pl.src === 'drv' || (tl > 0 && dl / tl >= 0.5);
       if (drv && pl.src === 'osm') drvKm += tl / 1000;
-      edges.push({ a, b, ll: pl.ll.slice(st, i + 1), f: pl.f * (drv && pl.src === 'osm' ? 0.85 : 1), src: pl.src, name: pl.name, hc: pl.hc, drv, ow: pl.ow, sp: pl.sp });
+      edges.push({ a, b, ll: pl.ll.slice(st, i + 1), f: drv && pl.src === 'osm' ? (pl.f0 || pl.f) * 0.85 : pl.f, src: pl.src, name: pl.name, hc: pl.hc, drv, ow: pl.ow, sp: pl.sp });
       st = i;
     }
   }
@@ -400,7 +409,7 @@ async function downloadDetail() {
 
 /* download roads from OpenStreetMap (public data) straight to this phone */
 const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
-const SKIP_HW = /^(footway|path|cycleway|steps|bridleway|pedestrian|corridor|proposed|abandoned|disused|razed|platform|elevator|raceway|bus_stop|via_ferrata|construction|services|rest_area)$/;
+const SKIP_HW = /^(footway|path|cycleway|steps|bridleway|pedestrian|corridor|proposed|abandoned|disused|razed|platform|elevator|raceway|bus_stop|via_ferrata|construction|services|rest_area|busway|bus_guideway|escape|emergency_bay)$/;
 function siteBox() {
   const o = D0.meta.overlay, xs = o.map(c => c[0]), ys = o.map(c => c[1]);
   return { w: Math.min(...xs) - 0.03, e: Math.max(...xs) + 0.03, s: Math.min(...ys) - 0.02, n: Math.max(...ys) + 0.02 };
@@ -423,7 +432,7 @@ function areaBox() {
 const inBox = (b, lat, lng) => lng > b.w && lng < b.e && lat > b.s && lat < b.n;
 const covers = (big, b) => !!big && big.w <= b.w && big.e >= b.e && big.s <= b.s && big.n >= b.n;
 /* roads need (re)downloading when there are none, they are in the old format, or a saved place lies outside what was downloaded */
-const roadsStale = () => !osm || osm.v !== 2 || !covers(osm.box, roundBox(areaBox()));
+const roadsStale = () => !osm || osm.v !== 3 || !covers(osm.box, roundBox(areaBox()));
 function areaChanged() {
   AREA = null; if (!D0) return;
   try { if (map) map.setMaxBounds(mapBounds()); } catch (e) {}
@@ -459,14 +468,14 @@ async function downloadRoads(manual) {
           if (el.type !== 'way' || !Array.isArray(el.geometry)) continue;
           const t = el.tags || {}; if (!t.highway || SKIP_HW.test(t.highway) || t.area === 'yes') continue;
           const p = el.geometry.filter(g => g && isFinite(g.lat) && isFinite(g.lon)).map(g => [+g.lat.toFixed(6), +g.lon.toFixed(6)]);
-          if (p.length >= 2) ways.push({ h: t.highway, n: t.name || t.ref || '', a: t.motor_vehicle === 'no' ? 'no' : (t.access || ''), tt: t.tracktype || '', o: oneWay(t), ms: /^\d+$/.test(t.maxspeed || '') ? +t.maxspeed : 0, p });
+          if (p.length >= 2) ways.push({ h: t.highway, n: t.name || t.ref || '', a: (t.motor_vehicle || t.vehicle || t.access) === 'no' ? 'no' : (t.access || ''), x: (t.winter_road === 'yes' || t.ice_road === 'yes' || t.seasonal === 'winter' || t.ford === 'yes') ? 1 : 0, tt: t.tracktype || '', o: oneWay(t), ms: /^\d+$/.test(t.maxspeed || '') ? +t.maxspeed : 0, p });
         }
         if (!ways.length) {     // nothing came back: never replace roads already on the phone with nothing, and try again next time
           roadErr = osm && osm.ways.length ? 'server returned no roads; kept the ones on this phone' : '';
           toast(osm && osm.ways.length ? 'The server returned no roads. Kept the roads already on this phone.' : 'OpenStreetMap returned no roads here. Will try again next time. Your drives will fill them in.', 4000);
           return false;
         }
-        osm = { v: 2, t: Date.now(), box: a, ways }; roadErr = '';
+        osm = { v: 3, t: Date.now(), box: a, ways }; roadErr = '';
         rebuildRoads();           // use the roads right away, even if saving them fails
         IDB.set('osm', osm);
         toast(`Real roads downloaded: ${ways.length} roads from OpenStreetMap`, 4000);
@@ -601,7 +610,7 @@ function routeGeom(D, tsn, r, userLL, targetLL, withNodes) {
   const coords = [userLL, ...line, targetLL].map(p => [p[1], p[0]]);
   if (!withNodes) return coords;
   const xy0 = P(userLL[0], userLL[1]), xyT = P(targetLL[0], targetLL[1]);
-  return { G: D.G, coords, main: coords.slice(1, -1), c0: dist(xy0, P(line[0][0], line[0][1])), c1: dist(P(line[line.length - 1][0], line[line.length - 1][1]), xyT), nodes: nodes.map(([i, n, a, b]) => [i + 1, n, a, b]) };
+  return { G: D.G, ei0: sn.ei, ei1: tsn.ei, coords, main: coords.slice(1, -1), c0: dist(xy0, P(line[0][0], line[0][1])), c1: dist(P(line[line.length - 1][0], line[line.length - 1][1]), xyT), nodes: nodes.map(([i, n, a, b]) => [i + 1, n, a, b]) };
 }
 /* ---------- turn-by-turn steps ---------- */
 const brgXY = (p, q) => (Math.atan2(q[0] - p[0], q[1] - p[1]) * 180 / Math.PI + 360) % 360;
@@ -651,8 +660,11 @@ function buildSteps(g, target) {
   }
   if (g.c1 > 60) steps.push({ d: roadZ, icon: 'walk', off: true, text: `Road ends. Last ${fmtD(g.c1)} off the road, ${CARDW[card(brgXY(xy[xy.length - 2], xy[xy.length - 1]))]}` });
   steps.push({ d: total, icon: 'arrive', arrive: true, text: `Arrive at ${target.name}` });
+  // any stretch on a bush track you have not driven yet: say so up front
+  const onTrack = [g.ei0, g.ei1, ...g.nodes.map(x => x[3])].some(ei => { const e = RG.E[ei]; return e && e.hc === 'tk' && !e.drv; });
+  if (onTrack) { const h = steps.find(s => s.head); if (h) h.note = 'Part of this route is a bush track you have not driven. Check it is drivable before you take it.'; }
   steps.forEach((s, i) => { s.len = i + 1 < steps.length ? steps[i + 1].d - s.d : 0; });
-  return { steps, total, startBrg: brgXY(xy[0], at(Math.min(total, 40))) };
+  return { steps, total, track: onTrack, startBrg: brgXY(xy[0], at(Math.min(total, 40))) };
 }
 /* ---------- state ---------- */
 let ready = false, D0, map, pts = [], me = null, meMarker, heading = null, follow = 'off', sel = null, navTarget = null, lastD = null, wake = null;
@@ -1161,8 +1173,10 @@ const lc = s => s.charAt(0).toLowerCase() + s.slice(1);
 function updateNav(fit) {
   const p = navTarget; if (!p || !me) return;
   const i = roadInfo(p);
+  // last stretch: you have left the road and the place is closer in a straight line than going back to the road. Count that down; never send you back.
+  const fin = !!i.r && i.road != null && i.straight < i.road - 30 && i.straight <= Math.max(60, i.r.off + 40);
   let g = null;
-  if (i.r) { try { g = routeGeom(i.D, i.tsn, i.r, [me.mlat, me.mlng], [p.lat, p.lng], true); } catch (e) { noteErr('route', e); } }
+  if (i.r && !fin) { try { g = routeGeom(i.D, i.tsn, i.r, [me.mlat, me.mlng], [p.lat, p.lng], true); } catch (e) { noteErr('route', e); } }
   const unconf = g && g.G === RG_OLD;   // hand-traced roads: never confirmed, drawn dashed
   const coords = g ? g.coords : [[me.mlng, me.mlat], [p.lng, p.lat]];
   // on-road part solid; getting to the road and the off-road last bit dotted
@@ -1172,11 +1186,12 @@ function updateNav(fit) {
   src('route').setData(fc(g ? [{ type: 'Feature', properties: { k: unconf ? 'old' : 'real' }, geometry: { type: 'LineString', coordinates: g.main } }] : [])); src('routeX').setData(fc(off));
   if (TEST) window.__route = coords;
   src('near').setData(fc([]));
-  const d = i.road ?? i.straight;
+  const d = fin ? i.straight : (i.road ?? i.straight);
   const S = g ? buildSteps(g, p) : null; navSteps = S;
   navBrg = S ? S.startBrg : bearing(me.mlat, me.mlng, p.lat, p.lng);
   let icon = 'straight', big, small, then = null;
   if (d < 40) { icon = 'arrive'; big = 'Arrived'; small = p.name; }
+  else if (fin) { icon = 'walk'; big = fmtD(d); small = `${p.name} is ${fmtD(d)} ${CARDW[card(i.b)]} of you, off the road`; }
   else if (!S) { big = fmtD(d); small = `No road route to ${p.name} in this app yet. Straight-line distance shown. Try Google Maps.`; }
   else {
     const k = curStep(S), cur = S.steps[k];
@@ -1191,8 +1206,8 @@ function updateNav(fit) {
   if (then) { th.innerHTML = `Then ${icoSVG(then.icon, '#fff')} <span>${esc(lc(then.text))}</span>`; th.classList.remove('hide'); } else th.classList.add('hide');
   const sec = i.r && isFinite(i.r.secs) ? i.r.secs : d / ((+LS.get('speed', 30) || 30) / 3.6), arr = new Date(Date.now() + sec * 1000);
   $('navEta').textContent = d < 40 ? 'Arrived' : S ? fmtS(sec) : fmtD(d);
-  $('navG').href = gmaps(p); $('navG').classList.toggle('hide', !!S); $('stepsB').classList.toggle('hide', !S);
-  $('navSub').textContent = S ? `${fmtD(d)}${unconf ? ' · old map, unconfirmed' : ''} · ${arr.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : 'straight line · no road route';
+  $('navG').href = gmaps(p); $('navG').classList.toggle('hide', fin || (!!S && !(i.r && i.r.off > OFF_FALLBACK))); $('stepsB').classList.toggle('hide', !S);
+  $('navSub').textContent = S ? `${fmtD(d)}${unconf ? ' · old map, unconfirmed' : S.track ? ' · uses a bush track' : ''} · ${arr.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : fin ? 'straight line · last stretch off the road' : 'straight line · no road route';
   if (!$('steps').classList.contains('hide')) renderSteps();
   sizeSheet();
   try { speakNav(S, d, p, fit === true); } catch (e) { noteErr('voice', e); }
@@ -1211,7 +1226,7 @@ function renderSteps() {
   $('stepsT').textContent = `Steps to ${p.name}`;
   if (!S) { $('stepsL').innerHTML = `<div class="row"><div class="tx"><div class="t1">No known road. Straight line ${fmtD(roadInfo(p).straight)}</div></div></div>`; return; }
   const k = curStep(S);
-  $('stepsL').innerHTML = S.steps.map((s, j) => `<div class="row step${j === k ? ' cur' : ''}${j < k - 1 || (j === k - 1 && !s.head) ? ' done' : ''}"><div class="sic">${icoSVG(s.icon, s.arrive ? 'var(--red)' : 'currentColor')}</div><div class="tx"><div class="t1" style="white-space:normal">${esc(s.text)}</div>${s.off ? '<div class="t2">No road. Dotted line on the map.</div>' : ''}</div><div class="rt">${s.len > 0 ? fmtD(s.len) : ''}</div></div>`).join('');
+  $('stepsL').innerHTML = S.steps.map((s, j) => `<div class="row step${j === k ? ' cur' : ''}${j < k - 1 || (j === k - 1 && !s.head) ? ' done' : ''}"><div class="sic">${icoSVG(s.icon, s.arrive ? 'var(--red)' : 'currentColor')}</div><div class="tx"><div class="t1" style="white-space:normal">${esc(s.text)}</div>${s.off ? '<div class="t2">No road. Dotted line on the map.</div>' : ''}${s.note ? `<div class="t2" style="white-space:normal;color:var(--red)">${esc(s.note)}</div>` : ''}</div><div class="rt">${s.len > 0 ? fmtD(s.len) : ''}</div></div>`).join('');
 }
 $('stepsB').onclick = () => { renderSteps(); $('steps').classList.remove('hide'); };
 $('stepsX').onclick = () => $('steps').classList.add('hide');
@@ -1277,7 +1292,6 @@ $('layb').onclick = () => {
   ['tEaa', 'tMp', 'tLbl', 'tSaved'].forEach(k => $(k).checked = LS.get(k, true));
   setLayer(LS.get('layer', 'map')); updDbg(); renderRoadPanel(); $('layers').classList.remove('hide');
 };
-$('layX').onclick = () => $('layers').classList.add('hide');
 $('layers').onclick = e => { if (e.target.id === 'layers') $('layers').classList.add('hide'); };
 document.querySelectorAll('#laySeg button').forEach(b => b.onclick = () => setLayer(b.dataset.l, true));
 $('mapT').onclick = () => setLayer(LS.get('layer', 'map') === 'map' ? 'sat' : 'map', true);
@@ -1318,7 +1332,7 @@ function renderRoadPanel() {
   h += osm ? `OpenStreetMap: ${osm.ways.length} roads, ${R ? Math.round(R.osmKm) : 0} km · downloaded ${esc(dt)}<br>` : `OpenStreetMap roads: not downloaded yet${downloadRoads.busy ? ' (downloading…)' : ''}<br>`;
   h += `Your drives: ${tracks.length} saved${rec ? ' + 1 recording now' : ''} · ${R ? R.drvKm.toFixed(1) : 0} km of road confirmed, ${R ? R.newKm.toFixed(1) : 0} km of new road<br>`;
   h += `Old traced map: ${RG_OLD ? Math.round(RG_OLD.km) : 0} km`;
-  { const rs = reachStats(); if (rs) h += `<br><b>Real road routes reach ${rs.n} of ${rs.of} places.</b>${rs.n < rs.of ? ' The others use the old map or a straight line, and the app says so when it does.' : ''}`; }
+  { const rs = reachStats(), sm = $('roadSum'); if (sm) sm.innerHTML = rs ? `<b>Real roads reach ${rs.n} of ${rs.of} places</b>${osm ? ' · updated ' + esc(dt) : ''}${rs.n < rs.of ? `<br><span style="color:var(--sub)">The other ${rs.of - rs.n} use the old map or a straight line. The app says so when it does.</span>` : ''}` : (osm ? 'Real roads downloaded ' + esc(dt) : 'Real roads not downloaded yet. Needs signal once.'); }
   if (pref === 'auto' && roadMode === 'old' && R && R.E.length) h += `<br>Auto picks the old map because real roads only cover ${Math.round(R.km)} km so far. Tap "Real roads" to use them anyway.`;
   if (roadErr) h += `<br><span style="color:var(--red)">Last download failed: ${esc(roadErr)}</span>`;
   el.innerHTML = h;
@@ -1357,11 +1371,11 @@ $('addLL').onclick = async () => {
   saveSpot(ll, n);
   map.easeTo({ center: [ll.lng, ll.lat], zoom: 12, duration: 600 });
 };
-const BUILD = 'beta build 10';
+const BUILD = 'beta build 11';
 function roadReport() {
   const G = RG_REAL, L = [`SAGD Maps ${BUILD} · ${new Date().toISOString().slice(0, 16)}`, `mode ${roadMode} (setting ${LS.get('roadSrc', 'auto')})`];
   if (!osm) L.push('OpenStreetMap roads: none downloaded' + (roadErr ? ` (last error: ${roadErr})` : ''));
-  else { const h = {}; let ow = 0, no = 0, np = 0; osm.ways.forEach(w => { h[w.h] = (h[w.h] || 0) + 1; if (w.o) ow++; if (w.a === "no") no++; np += w.p.length; });
+  else { const h = {}; let ow = 0, no = 0, np = 0, sea = 0; osm.ways.forEach(w => { h[w.h] = (h[w.h] || 0) + 1; if (w.o) ow++; if (w.a === "no") no++; if (w.x) sea++; np += w.p.length; }); L.push(`left out of routing: ${no} closed to vehicles, ${sea} winter/ice/ford, ${osm.ways.filter(w => SKIP_HW.test(w.h)).length} not roads · tracks ${h.track || 0} (last resort)`);
     L.push(`OSM: ${osm.ways.length} ways, ${np} points, v${osm.v || 1}, downloaded ${new Date(osm.t).toISOString().slice(0, 16)}`, `box ${osm.box ? [osm.box.s, osm.box.w, osm.box.n, osm.box.e].join(',') : 'site only'}`, 'types ' + Object.entries(h).sort((a, b) => b[1] - a[1]).map(([k, v]) => k + ':' + v).join(' '), `one-way ${ow}, no-access ${no}`); }
   L.push(`old map ${RG_OLD ? Math.round(RG_OLD.km) : 0} km · drives ${tracks.length}`);
   { const h = {}; (osmx ? osmx.f : []).forEach(a => { h[a.k] = (h[a.k] || 0) + 1; }); L.push(`screen ${LS.get('layer', 'map')} -> ${ready ? effLayer() : '?'} · map detail ${osmx ? JSON.stringify(h) : 'none'} · places ${pts.length}`); }
@@ -1445,7 +1459,7 @@ if (TEST) window.__markerOffsets = () => { const c = map.getContainer().getBound
 if (TEST) window.__state = () => ({ layer: LS.get('layer', 'map'), eff: effLayer(), satOK, satFails, follow, bearing: Math.round(map.getBearing()) });
 if (TEST) {
 window.__sagdFix = pos => onFix(pos); // test hook: feed a GPS fix
-window.__roads = () => ({ mode: roadMode, real: RG_REAL && { nodes: RG_REAL.N, edges: RG_REAL.E.length, km: RG_REAL.km, osmKm: RG_REAL.osmKm, drvKm: RG_REAL.drvKm, newKm: RG_REAL.newKm }, oldKm: RG_OLD && RG_OLD.km, tracks: tracks.length, rec: rec && { n: rec.p.length, len: rec.len }, steps: navSteps && navSteps.steps.map(s => ({ d: Math.round(s.d), text: s.text })) });
+window.__roads = () => ({ mode: roadMode, real: RG_REAL && { nodes: RG_REAL.N, edges: RG_REAL.E.length, km: RG_REAL.km, osmKm: RG_REAL.osmKm, drvKm: RG_REAL.drvKm, newKm: RG_REAL.newKm }, oldKm: RG_OLD && RG_OLD.km, tracks: tracks.length, rec: rec && { n: rec.p.length, len: rec.len }, steps: navSteps && navSteps.steps.map(s => ({ d: Math.round(s.d), text: s.text, note: s.note || '' })) });
 window.__sagd = { get me() { return me; }, get follow() { return follow; }, ranked: (t, n) => ranked(t, n).map(x => ({ id: x.p.id, road: x.i.road, straight: x.i.straight })), get pts() { return pts; }, routeLen: id => { const p = pts.find(q => q.id === id); const i = roadInfo(p); return i && i.road; } };
 }
 unlock();

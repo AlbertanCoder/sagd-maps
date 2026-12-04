@@ -117,6 +117,18 @@ a.btn{text-decoration:none;color:var(--ink)}
 #layers .box{padding-top:0}
 .ovh{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;background:var(--card);padding:12px 0 10px;margin-bottom:6px;border-bottom:1px solid var(--line)}
 .ovh h2{margin:0}.ovh .btn{height:44px;padding:0 20px}
+/* compact settings: folded sections, smaller rows */
+#layers .seg{margin:6px 0}#layers .seg button{height:42px;font-size:15px}
+#layers .tog{min-height:44px;font-size:15px}
+#layers .btn.wide{height:44px;margin-top:8px;font-size:15px}
+#layers .togs{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}
+details.sec{border-top:1px solid var(--line)}
+details.sec>summary,details.sub>summary{list-style:none;display:flex;align-items:center;justify-content:space-between;min-height:46px;font-weight:700;font-size:16px;cursor:pointer}
+details.sub>summary{font-weight:600;font-size:14px;color:var(--blue);min-height:40px}
+details summary::-webkit-details-marker{display:none}
+details summary::after{content:"";width:9px;height:9px;border-right:2px solid var(--sub);border-bottom:2px solid var(--sub);transform:rotate(45deg);margin:0 6px 4px 0;flex:none}
+details[open]>summary::after{transform:rotate(-135deg);margin:4px 6px 0 0}
+details.sec[open]{padding-bottom:10px}
 .ov h2{margin:0 0 8px;font-size:22px}
 .ov p{margin:8px 0}
 .ov input[type=text],.ov input[type=password],.ov input[type=number]{width:100%;height:56px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-size:18px;padding:0 14px}
@@ -238,37 +250,46 @@ input[type=range]{width:100%;height:40px}
 
 <div id="layers" class="ov hide"><div class="box">
   <div class="ovh"><h2>Settings</h2><button class="btn pri" id="layX2">Done</button></div>
-  <h2>Map</h2>
   <div class="seg" id="laySeg"><button data-l="map">Map</button><button data-l="sat">Satellite</button><button data-l="site">Site photo</button></div>
-  <p id="satNote" style="font-size:13px;color:var(--sub)">Map: drawn from real roads, works with no signal. Satellite: real pictures, needs signal. Site photo: the photo of the printed map.</p>
-  <label class="tog"><span>Assembly areas</span><input type="checkbox" id="tEaa" checked></label>
-  <label class="tog"><span>Muster points</span><input type="checkbox" id="tMp" checked></label>
-  <label class="tog"><span>Pad names</span><input type="checkbox" id="tLbl" checked></label>
-  <label class="tog"><span>My saved spots</span><input type="checkbox" id="tSaved" checked></label>
-  <h2 style="margin-top:18px">Roads</h2>
-  <div class="seg" id="roadSeg"><button data-r="auto">Auto</button><button data-r="real">Real roads</button><button data-r="old">Old map</button></div>
-  <p id="roadInfo" style="font-size:14px;color:var(--sub);line-height:1.45"></p>
-  <div class="legend"><span><svg width="26" height="6" aria-hidden="true"><path d="M1 3h24" stroke="#19c3a6" stroke-width="5" stroke-linecap="round"/></svg>Driven, trusted</span><span><svg width="26" height="6" aria-hidden="true"><path d="M0 3h26" stroke="#9aa0a6" stroke-width="3" stroke-dasharray="5 4"/></svg>OpenStreetMap, not driven yet</span><span><svg width="26" height="6" aria-hidden="true"><path d="M0 3h26" stroke="#1a73e8" stroke-width="4" stroke-dasharray="7 4"/></svg>Route on the old map, unconfirmed</span></div>
-  <button class="btn wide" id="roadDl">Download real roads (needs signal)</button>
-  <label class="tog"><span>Show roads on satellite and the site photo</span><input type="checkbox" id="tRoads" checked></label>
-  <label class="tog"><span>Record roads while driving<br><small style="color:var(--sub)">Stays on this phone. Keep the app open while you drive.</small></span><input type="checkbox" id="tRec" checked></label>
-  <button class="btn wide warn" id="recClr">Clear recorded drives</button>
-  <button class="btn wide" id="roadRep">Copy road report (for Claude)</button>
-  <button class="btn wide" id="roadShare">Share road data file (for Claude)</button>
-  <h2 style="margin-top:18px">Places</h2>
-  <p style="font-size:14px;color:var(--sub);margin:4px 0">Save camp or the gate once and you get directions there and back. Saved places stay on this phone. Roads to them download next time you have signal.</p>
-  <button class="btn wide" id="saveHere">Save where I am now</button>
-  <button class="btn wide" id="addLL">Add a place by coordinates</button>
-  <h2 style="margin-top:18px">Other</h2>
-  <div class="tog"><span>Driving speed on site roads, for ETA (km/h)<br><small style="color:var(--sub)">Highways use their own speed.</small></span><input type="number" id="speed" min="5" max="100" step="5" style="width:90px;height:44px"></div>
-  <div class="tog"><span>Theme</span><select id="theme" style="height:44px;font-size:16px"><option value="auto">Auto (dark at night)</option><option value="light">Light</option><option value="dark">Dark</option></select></div>
-  <button class="btn wide" id="alignB">Check alignment here</button>
-  <button class="btn wide" id="alignR">Reset alignment correction</button>
-  <button class="btn wide warn" id="lockB">Lock app on this phone</button>
-  <p class="foot" id="mapInfo" style="padding:10px 0"></p>
-  <div id="gpsDbg"></div>
-  <p class="foot" id="build" style="padding:0 0 4px">Beta build 10 · 4 Dec 2026</p>
-  <button class="btn pri wide" id="layX">Done</button>
+  <details class="sec" open><summary>Show on the map</summary>
+    <div class="togs">
+      <label class="tog"><span>Assembly areas</span><input type="checkbox" id="tEaa" checked></label>
+      <label class="tog"><span>Muster points</span><input type="checkbox" id="tMp" checked></label>
+      <label class="tog"><span>Pad names</span><input type="checkbox" id="tLbl" checked></label>
+      <label class="tog"><span>My saved spots</span><input type="checkbox" id="tSaved" checked></label>
+    </div>
+  </details>
+  <details class="sec" open><summary>Roads</summary>
+    <p id="roadSum" style="font-size:14px;margin:2px 0 6px"></p>
+    <button class="btn wide" id="roadDl">Download real roads (needs signal)</button>
+    <details class="sub"><summary>More about roads</summary>
+      <div class="seg" id="roadSeg"><button data-r="auto">Auto</button><button data-r="real">Real roads</button><button data-r="old">Old map</button></div>
+      <p id="roadInfo" style="font-size:13px;color:var(--sub);line-height:1.45"></p>
+      <div class="legend"><span><svg width="26" height="6" aria-hidden="true"><path d="M1 3h24" stroke="#19c3a6" stroke-width="5" stroke-linecap="round"/></svg>Driven, trusted</span><span><svg width="26" height="6" aria-hidden="true"><path d="M0 3h26" stroke="#9aa0a6" stroke-width="3" stroke-dasharray="5 4"/></svg>OpenStreetMap, not driven yet</span><span><svg width="26" height="6" aria-hidden="true"><path d="M0 3h26" stroke="#1a73e8" stroke-width="4" stroke-dasharray="7 4"/></svg>Route on the old map, unconfirmed</span></div>
+      <label class="tog"><span>Show roads on satellite and the site photo</span><input type="checkbox" id="tRoads" checked></label>
+      <label class="tog"><span>Record roads while driving<br><small style="color:var(--sub)">Stays on this phone. Keep the app open while you drive.</small></span><input type="checkbox" id="tRec" checked></label>
+      <button class="btn wide warn" id="recClr">Clear recorded drives</button>
+      <button class="btn wide" id="roadRep">Copy road report (for Claude)</button>
+      <button class="btn wide" id="roadShare">Share road data file (for Claude)</button>
+    </details>
+  </details>
+  <details class="sec"><summary>Places (camp, gate)</summary>
+    <p style="font-size:13px;color:var(--sub);margin:2px 0">Save camp or the gate once and you get directions there and back. Saved places stay on this phone.</p>
+    <button class="btn wide" id="saveHere">Save where I am now</button>
+    <button class="btn wide" id="addLL">Add a place by coordinates</button>
+  </details>
+  <details class="sec"><summary>Speed, theme, lock</summary>
+    <div class="tog"><span>Site speed for times (km/h)<br><small style="color:var(--sub)">Highways use their own speed.</small></span><input type="number" id="speed" min="5" max="100" step="5" style="width:80px;height:44px"></div>
+    <div class="tog"><span>Theme</span><select id="theme" style="height:44px;font-size:15px"><option value="auto">Auto (dark at night)</option><option value="light">Light</option><option value="dark">Dark</option></select></div>
+    <button class="btn wide" id="alignB">Check alignment here</button>
+    <button class="btn wide" id="alignR">Reset alignment correction</button>
+    <button class="btn wide warn" id="lockB">Lock app on this phone</button>
+  </details>
+  <details class="sec"><summary>About and GPS check</summary>
+    <p class="foot" id="mapInfo" style="padding:6px 0"></p>
+    <div id="gpsDbg"></div>
+  </details>
+  <p class="foot" id="build" style="padding:8px 0 4px">Beta build 11 · 4 Dec 2026</p>
 </div></div>
 
 <div id="disc" class="ov hide"><div class="box">

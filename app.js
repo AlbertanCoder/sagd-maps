@@ -1371,7 +1371,7 @@ $('addLL').onclick = async () => {
   saveSpot(ll, n);
   map.easeTo({ center: [ll.lng, ll.lat], zoom: 12, duration: 600 });
 };
-const BUILD = 'build 11';
+const BUILD = 'build 12';
 function roadReport() {
   const G = RG_REAL, L = [`SAGD Maps ${BUILD} · ${new Date().toISOString().slice(0, 16)}`, `mode ${roadMode} (setting ${LS.get('roadSrc', 'auto')})`];
   if (!osm) L.push('OpenStreetMap roads: none downloaded' + (roadErr ? ` (last error: ${roadErr})` : ''));

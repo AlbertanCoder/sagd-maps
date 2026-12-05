@@ -22,8 +22,10 @@ A personal, phone-first GPS map in the style of Google Maps. It shows your live 
 ## Main app = the real-roads version (since build 11, 4 Dec 2026)
 The main app at the repo root runs the real-roads version: drawn map, real roads, turn-by-turn, Google Maps hand-off.
 
-## Beta icon = the old version (since 5 Dec 2026)
-`beta/` now holds the old hand-traced-only app, kept as a backup on the "SAGD β" home-screen icon. Same `data.bin` and passcode. It keeps its own saved copy (`sagd-beta-*`) and never touches the main app's.
+## Beta icon
+`beta/` runs the same real-roads version as the main app (the old hand-traced-only app is gone from both). Same `data.bin` and passcode; it keeps its own saved copy (`sagd-beta-*`).
+
+**Updates:** the offline saver always checks with the server, so a new version shows on the second open after a deploy instead of up to 10 minutes later.
 
 ## Real-roads version: what it does
 - **Real roads:** with signal, the phone downloads OpenStreetMap roads for the lease and keeps them offline. Directions follow those roads instead of the hand-traced ones. One-way roads are respected.

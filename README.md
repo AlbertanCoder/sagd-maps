@@ -20,10 +20,12 @@ A personal, phone-first GPS map in the style of Google Maps. It shows your live 
 - Satellite imagery is not cached for offline use.
 
 ## Main app = the real-roads version (since build 11, 4 Dec 2026)
-The main app at the repo root now runs the version that was tested in `beta/`: drawn map, real roads, turn-by-turn, Google Maps hand-off. The old hand-traced-only app is gone. `beta/` stays as a mirror of the same code so an already installed beta icon keeps working; new work lands there first.
+The main app at the repo root runs the real-roads version: drawn map, real roads, turn-by-turn, Google Maps hand-off.
 
-## Beta: real roads (`/beta/`)
-A test copy at `beta/` that leaves the main app alone. It uses the same `data.bin` and passcode. On an iPhone, add it to the Home Screen and use that icon: it keeps its own storage, so it asks for the passcode once more.
+## Beta icon = the old version (since 5 Dec 2026)
+`beta/` now holds the old hand-traced-only app, kept as a backup on the "SAGD β" home-screen icon. Same `data.bin` and passcode. It keeps its own saved copy (`sagd-beta-*`) and never touches the main app's.
+
+## Real-roads version: what it does
 - **Real roads:** with signal, the phone downloads OpenStreetMap roads for the lease and keeps them offline. Directions follow those roads instead of the hand-traced ones. One-way roads are respected.
 - **Learns from your drives:** while the app is open and you're driving, it records your GPS trail on the phone. The stretch you drove turns solid teal and is preferred. Roads that OpenStreetMap is missing get added when you drive them. A GPS gap is never bridged with a straight line.
 - **Turn-by-turn:** turn calls at real junctions (keep left/right only at real forks, road names when OpenStreetMap has them), a "then" preview, a step list, an ETA bar, and spoken directions with a mute button.

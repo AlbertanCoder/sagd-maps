@@ -1,5 +1,5 @@
-const V = 'sagd-beta-11';
-const FILES = ['./', 'index.html', 'app.js', 'fonts/ns/0-255.pbf', '../data.bin', 'manifest.webmanifest', '../vendor/maplibre-gl.js', '../vendor/maplibre-gl.css', '../icons/icon-180.png', '../icons/icon-192.png', '../icons/icon-512.png'];
+const V = 'sagd-beta-12';
+const FILES = ['./', 'index.html', 'app.js', '../data.bin', 'manifest.webmanifest', '../vendor/maplibre-gl.js', '../vendor/maplibre-gl.css', '../icons/icon-180.png', '../icons/icon-192.png', '../icons/icon-512.png'];
 const WAIT_MS = 2500; // how long to give the network before using the saved copy (a weak signal can hang for a minute)
 let slowUntil = 0;
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });

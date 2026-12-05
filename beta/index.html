@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-title" content="SAGD β">
 <meta name="theme-color" content="#1a73e8">
 <meta name="robots" content="noindex, nofollow">
-<title>SAGD Maps beta</title>
+<title>SAGD Maps (old version)</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="../icons/icon-180.png?v=2">
 <link rel="icon" href="../icons/icon-192.png?v=2">
@@ -21,8 +21,6 @@
 html,body{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 #gpsDbg{font-size:12px;color:var(--sub);padding:4px 0;-webkit-user-select:text;user-select:text}
 html,body{margin:0;height:100%;overflow:hidden;background:#dfe3dc;color:var(--ink);font:16px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-user-select:none;user-select:none}
-html,body{overscroll-behavior:none}
-body{position:fixed;inset:0;width:100%}   /* the page itself never scrolls or slides */
 #map{position:fixed;inset:0}
 button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .hide{display:none!important}
@@ -33,7 +31,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 #q{flex:1;min-width:0;border:0;outline:0;background:transparent;color:var(--ink);font-size:17px;padding:0 10px;height:100%;-webkit-user-select:text;user-select:text}
 #qx{width:44px;height:44px;border-radius:22px;font-size:22px;color:var(--sub)}
 #sosb{flex:none;width:64px;height:56px;border-radius:28px;background:var(--red);color:#fff;font-weight:800;letter-spacing:.5px;box-shadow:var(--sh);font-size:17px}
-#results{position:fixed;left:10px;right:10px;top:calc(72px + var(--safe-t));max-height:55vh;overflow:auto;overscroll-behavior:contain;background:var(--card);border-radius:16px;box-shadow:var(--sh);z-index:6}
+#results{position:fixed;left:10px;right:10px;top:calc(72px + var(--safe-t));max-height:55vh;overflow:auto;background:var(--card);border-radius:16px;box-shadow:var(--sh);z-index:6}
 .row{display:flex;align-items:center;gap:12px;min-height:60px;padding:8px 16px;border-bottom:1px solid var(--line)}
 .row:last-child{border-bottom:0}
 .row .ic{flex:none;width:34px;height:34px;border-radius:17px;display:grid;place-items:center;font-size:12px;font-weight:800}
@@ -43,8 +41,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .row .rt{flex:none;text-align:right;font-size:14px;color:var(--sub)}
 .ic.eaa{background:#fff;border:2px solid var(--red);color:var(--red)}
 .ic.mp{background:var(--red);color:#fff;border-radius:6px}
-.ic.hub,.ic.other,.ic.pin{background:var(--chip);color:var(--sub)}
-.ic.pad{background:#fff3d1;color:#4a3a0a;border:1px solid #d4b25c;border-radius:8px;font-size:10px}
+.ic.pad,.ic.hub,.ic.other{background:var(--chip);color:var(--sub)}
 .ic.fac{background:#5f6368;color:#fff}
 .ic.saved{background:#8430ce;color:#fff}
 /* floating buttons */
@@ -53,46 +50,15 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 #cmpb{top:calc(144px + var(--safe-t))}
 #locb{bottom:calc(var(--sheet-h,150px) + 14px)}
 #locb.on svg{color:var(--blue)}
-#mapT{position:fixed;left:12px;top:calc(78px + var(--safe-t));z-index:4;height:44px;padding:0 14px 0 10px;border-radius:22px;background:var(--card);box-shadow:var(--sh);display:flex;align-items:center;gap:6px;font-weight:700;font-size:15px}
-.navving #mapT{display:none}
 /* banners */
 #banner{position:fixed;left:10px;right:10px;top:calc(76px + var(--safe-t));z-index:5;background:#fef7e0;color:#3c2a00;border-radius:12px;padding:10px 14px;box-shadow:var(--sh);font-size:15px}
 #nav{position:fixed;left:0;right:0;top:0;z-index:7;background:#0b8043;color:#fff;padding:calc(12px + var(--safe-t)) 16px 14px;box-shadow:var(--sh)}
 #nav .big{font-size:26px;font-weight:700}
 #nav .sm{font-size:15px;opacity:.95}
-#nav .big{font-size:30px;line-height:1.05}
-#nav .sm{font-size:18px;font-weight:600;margin-top:2px;opacity:1}
-#navThen{display:flex;align-items:center;gap:6px;margin:12px -16px -14px;padding:8px 16px;background:#075e31;font-size:16px}
-#navThen svg{flex:none}
-#navBar{position:fixed;left:0;right:0;bottom:0;z-index:7;background:var(--card);border-radius:18px 18px 0 0;box-shadow:0 -2px 10px rgba(0,0,0,.25);padding:10px 14px calc(10px + var(--safe-b));display:flex;align-items:center;gap:10px}
-#navBar .eta{font-size:24px;font-weight:800;color:#0b8043}
-.dark #navBar .eta{color:#81c995}
-#navBar .nsub{font-size:14px;color:var(--sub)}
-#navBar .btn{height:48px;padding:0 16px}
-#navBar .eta{white-space:nowrap}
-#navG{background:var(--blue);color:#fff;border-color:var(--blue)}
-#voiceB{padding:0 12px!important;color:var(--blue)}
-#voiceB .mute{display:none}
-#voiceB.off{color:var(--sub)}
-#voiceB.off .on{display:none}
-#voiceB.off .mute{display:inline}
-#navx{color:var(--red);border-color:var(--red)}
-#navSos{position:fixed;left:12px;top:calc(var(--nav-h,90px) + 10px);z-index:6;width:64px;height:56px;border-radius:28px;background:var(--red);color:#fff;font-weight:800;letter-spacing:.5px;box-shadow:var(--sh);font-size:17px}
-.navving #layb{top:calc(var(--nav-h,90px) + 10px)}
-.navving #cmpb{top:calc(var(--nav-h,90px) + 76px)}
-.navving #locb{bottom:calc(var(--sheet-h,90px) + 14px)}
-label.tog{cursor:pointer}
-.step .sic{flex:none;width:34px;display:grid;place-items:center;color:var(--ink)}
-.step.cur{background:rgba(26,115,232,.12)}
-.step.done{opacity:.5}
-#recPill{position:fixed;left:12px;bottom:calc(var(--sheet-h,150px) + 22px);z-index:4;background:#202124;color:#fff;border-radius:20px;padding:8px 14px;font-size:14px;font-weight:600;display:flex;align-items:center;gap:8px;box-shadow:var(--sh)}
-#recPill i{width:10px;height:10px;border-radius:5px;background:#ff5b4d;animation:blink 1.6s ease-in-out infinite}
-@keyframes blink{50%{opacity:.35}}
-.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:14px;color:var(--sub);margin:6px 0}
-.legend span{display:inline-flex;align-items:center;gap:6px}
+#nav button{position:absolute;right:12px;bottom:12px;background:#fff;color:#0b8043;border-radius:24px;height:48px;padding:0 20px;font-weight:700}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--sheet-h,150px) + 80px);background:#323232;color:#fff;padding:12px 18px;border-radius:10px;z-index:20;font-size:15px;max-width:90vw}
 /* bottom sheet */
-#sheet{position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--card);border-radius:18px 18px 0 0;box-shadow:0 -2px 10px rgba(0,0,0,.25);padding:6px 0 calc(6px + var(--safe-b));max-height:72vh;overflow:auto;overscroll-behavior:contain}
+#sheet{position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--card);border-radius:18px 18px 0 0;box-shadow:0 -2px 10px rgba(0,0,0,.25);padding:6px 0 calc(6px + var(--safe-b));max-height:72vh;overflow:auto}
 .grab{width:40px;height:5px;border-radius:3px;background:var(--line);margin:4px auto 6px}
 .sh-h{padding:2px 16px 8px;font-size:13px;color:var(--sub);text-transform:none}
 .sec{padding:10px 16px 4px;font-size:14px;font-weight:700;color:var(--sub)}
@@ -107,28 +73,12 @@ label.tog{cursor:pointer}
 .cbtns{display:flex;gap:10px;padding:8px 16px 6px;flex-wrap:wrap}
 .btn{height:52px;padding:0 20px;border-radius:26px;font-weight:700;display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--card)}
 .btn.pri{background:var(--blue);color:#fff;border-color:var(--blue)}
-a.btn{text-decoration:none;color:var(--ink)}
 .btn.warn{color:var(--red)}
 .cx{position:absolute;right:10px;top:8px;width:48px;height:48px;border-radius:24px;background:var(--chip);font-size:22px}
 #card{position:relative}
 /* overlays */
 .ov{position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center}
-.ov .box{background:var(--card);color:var(--ink);width:100%;max-width:560px;border-radius:18px 18px 0 0;padding:18px 18px calc(18px + var(--safe-b));max-height:92vh;max-height:calc(100% - var(--safe-t) - 10px);overflow:auto;overscroll-behavior:contain;-webkit-user-select:text;user-select:text}
-#layers .box{padding-top:0}
-.ovh{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;background:var(--card);padding:12px 0 10px;margin-bottom:6px;border-bottom:1px solid var(--line)}
-.ovh h2{margin:0}.ovh .btn{height:44px;padding:0 20px}
-/* compact settings: folded sections, smaller rows */
-#layers .seg{margin:6px 0}#layers .seg button{height:42px;font-size:15px}
-#layers .tog{min-height:44px;font-size:15px}
-#layers .btn.wide{height:44px;margin-top:8px;font-size:15px}
-#layers .togs{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}
-details.sec{border-top:1px solid var(--line)}
-details.sec>summary,details.sub>summary{list-style:none;display:flex;align-items:center;justify-content:space-between;min-height:46px;font-weight:700;font-size:16px;cursor:pointer}
-details.sub>summary{font-weight:600;font-size:14px;color:var(--blue);min-height:40px}
-details summary::-webkit-details-marker{display:none}
-details summary::after{content:"";width:9px;height:9px;border-right:2px solid var(--sub);border-bottom:2px solid var(--sub);transform:rotate(45deg);margin:0 6px 4px 0;flex:none}
-details[open]>summary::after{transform:rotate(-135deg);margin:4px 6px 0 0}
-details.sec[open]{padding-bottom:10px}
+.ov .box{background:var(--card);color:var(--ink);width:100%;max-width:560px;border-radius:18px 18px 0 0;padding:18px 18px calc(18px + var(--safe-b));max-height:92vh;overflow:auto;-webkit-user-select:text;user-select:text}
 .ov h2{margin:0 0 8px;font-size:22px}
 .ov p{margin:8px 0}
 .ov input[type=text],.ov input[type=password],.ov input[type=number]{width:100%;height:56px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-size:18px;padding:0 14px}
@@ -155,25 +105,13 @@ input[type=range]{width:100%;height:40px}
 .m-mp .tri{width:0;height:0;border-left:13px solid transparent;border-right:13px solid transparent;border-bottom:22px solid var(--red);filter:drop-shadow(0 1px 2px rgba(0,0,0,.6))}
 .m-mp .lb{position:absolute;left:50%;top:14px;transform:translateX(-50%);background:var(--red);color:#fff;font:800 11px/16px -apple-system,sans-serif;padding:0 5px;border-radius:4px;white-space:nowrap;border:1px solid #fff}
 .m-lbl{font:700 12px -apple-system,sans-serif;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000;white-space:nowrap;cursor:pointer}
-/* drawn map: names sit on small light chips, pads in tan like the printed map */
-.lay-map .m-lbl{color:#3c4043;text-shadow:none;background:#fff;border:1px solid #c4c7cc;border-radius:6px;padding:2px 6px;line-height:14px;box-shadow:0 1px 2px rgba(0,0,0,.2)}
-.lay-map .m-lbl.m-pad{background:#fff3d1;border-color:#d4b25c;color:#4a3a0a}
-.z-lo .m-lbl .pfx{display:none}
-.z-lo.lay-map .m-lbl{padding:1px 4px;font-size:11px}
-.clash{visibility:hidden!important;pointer-events:none}
-/* easier to hit with a thumb: each label takes taps a little outside its edge */
-.m-lbl::after,.m-eaa::after,.m-mp::after,.m-saved::after{content:"";position:absolute;inset:-12px}
-/* night map */
-.dark .lay-map .m-lbl{background:#2d3138;border-color:#5f6670;color:#e8eaed}
-.dark .lay-map .m-lbl.m-pad{background:#4a3f1e;border-color:#93803f;color:#ffe9a8}
 .m-saved{width:22px;height:26px;cursor:pointer}.m-saved .shape{width:22px;height:22px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:#8430ce;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.5)}
 .m-pin{width:26px;height:30px}.m-pin .shape{width:26px;height:26px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:var(--red);border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.5)}
 .star::after{content:"★";position:absolute;right:-12px;top:-12px;color:#f9ab00;font-size:18px;text-shadow:0 0 2px #000}
 .sel{outline:4px solid var(--blue);outline-offset:2px}
-.z-lo .m-eaa{width:9px;height:9px;font-size:0;border-width:2px}
-.z-far .m-eaa,.z-far .m-mp,.z-far .m-lbl{display:none}
+.z-lo .m-eaa{width:14px;height:14px;font-size:0;border-width:2px}
 .z-lo .m-mp .lb{display:none}
-.z-lo .m-mp .tri{border-left-width:5px;border-right-width:5px;border-bottom-width:9px}
+.z-lo .m-mp .tri{border-left-width:8px;border-right-width:8px;border-bottom-width:14px}
 .lbl-off .m-lbl{display:none}
 .off-eaa .m-eaa,.off-mp .m-mp,.off-saved .m-saved{display:none}
 #me{width:22px;height:22px;position:absolute;pointer-events:none}
@@ -190,7 +128,6 @@ input[type=range]{width:100%;height:40px}
 /* landscape phones: list becomes a side panel so the map stays big */
 @media (orientation:landscape) and (max-height:560px){
   #top{right:auto;width:min(400px,46vw);left:calc(10px + env(safe-area-inset-left,0px))}
-  #mapT{left:calc(min(400px,46vw) + 22px + env(safe-area-inset-left,0px));top:calc(16px + var(--safe-t))}
   #results{right:auto;width:min(400px,46vw);left:calc(10px + env(safe-area-inset-left,0px))}
   #sheet{left:calc(10px + env(safe-area-inset-left,0px));right:auto;bottom:auto;top:calc(76px + var(--safe-t));width:min(400px,46vw);border-radius:16px;max-height:calc(100% - 86px);padding-bottom:6px}
   .grab{display:none}
@@ -216,15 +153,11 @@ input[type=range]{width:100%;height:40px}
 <div id="results" class="hide"></div>
 
 <button id="layb" class="fab hide" aria-label="Layers"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5"/></svg></button>
-<button id="mapT" class="hide" aria-label="Switch between the drawn map and satellite"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5"/></svg><span id="mapTt">Satellite</span></button>
 <button id="cmpb" class="fab hide" aria-label="North up"><svg id="cmpi" width="30" height="30" viewBox="0 0 24 24"><path d="M12 2l4 10h-8z" fill="#d93025"/><path d="M12 22l-4-10h8z" fill="#9aa0a6"/></svg></button>
 <button id="locb" class="fab hide" aria-label="My location"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="8"/></svg></button>
 
 <div id="banner" class="hide"></div>
-<div id="nav" class="hide"><div class="turn"><svg class="tarr" id="navArr" viewBox="0 0 24 24"><path id="navArrP" d="M12 3l6 7h-4v11h-4V10H6z" fill="#fff"/></svg><div style="min-width:0"><div class="big" id="navd"></div><div class="sm" id="navs"></div></div></div><div id="navThen" class="hide"></div></div>
-<div id="navBar" class="hide"><div style="flex:1;min-width:0"><div class="eta" id="navEta"></div><div class="nsub" id="navSub"></div></div><button class="btn" id="voiceB" aria-label="Voice on. Tap to mute"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path class="on" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path class="mute" d="M16 9l5 6M21 9l-5 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button><a class="btn hide" id="navG" target="_blank" rel="noopener">Google Maps</a><button class="btn" id="stepsB">Steps</button><button class="btn" id="navx">End</button></div>
-<button id="navSos" class="hide" aria-label="Emergency">SOS</button>
-<div id="recPill" class="hide" role="status"><i></i><span id="recT">Recording road</span></div>
+<div id="nav" class="hide"><div class="turn"><svg class="tarr" id="navArr" viewBox="0 0 24 24"><path id="navArrP" d="M12 3l6 7h-4v11h-4V10H6z" fill="#fff"/></svg><div><div class="big" id="navd"></div><div class="sm" id="navs"></div></div></div><button id="navx">End</button></div>
 <div id="toast" class="hide"></div>
 
 <div id="sheet" class="hide">
@@ -241,55 +174,24 @@ input[type=range]{width:100%;height:40px}
   <p style="font-size:13px;color:var(--sub)">Personal aid only. Follow your site's emergency response plan, your supervisor and radio calls. If the call button doesn't open your phone app, dial the number shown.</p>
 </div></div>
 
-<div id="steps" class="ov hide"><div class="box">
-  <h2 id="stepsT">Steps</h2>
-  <p style="font-size:13px;color:var(--sub);margin:0 0 6px">Re-routes on its own if you miss a turn.</p>
-  <div id="stepsL"></div>
-  <button class="btn pri wide" id="stepsX">Close</button>
-</div></div>
-
 <div id="layers" class="ov hide"><div class="box">
-  <div class="ovh"><h2>Settings</h2><button class="btn pri" id="layX2">Done</button></div>
-  <div class="seg" id="laySeg"><button data-l="map">Map</button><button data-l="sat">Satellite</button><button data-l="site">Site photo</button></div>
-  <details class="sec" open><summary>Show on the map</summary>
-    <div class="togs">
-      <label class="tog"><span>Assembly areas</span><input type="checkbox" id="tEaa" checked></label>
-      <label class="tog"><span>Muster points</span><input type="checkbox" id="tMp" checked></label>
-      <label class="tog"><span>Pad names</span><input type="checkbox" id="tLbl" checked></label>
-      <label class="tog"><span>My saved spots</span><input type="checkbox" id="tSaved" checked></label>
-    </div>
-  </details>
-  <details class="sec" open><summary>Roads</summary>
-    <p id="roadSum" style="font-size:14px;margin:2px 0 6px"></p>
-    <button class="btn wide" id="roadDl">Download real roads (needs signal)</button>
-    <details class="sub"><summary>More about roads</summary>
-      <div class="seg" id="roadSeg"><button data-r="auto">Auto</button><button data-r="real">Real roads</button><button data-r="old">Old map</button></div>
-      <p id="roadInfo" style="font-size:13px;color:var(--sub);line-height:1.45"></p>
-      <div class="legend"><span><svg width="26" height="6" aria-hidden="true"><path d="M1 3h24" stroke="#19c3a6" stroke-width="5" stroke-linecap="round"/></svg>Driven, trusted</span><span><svg width="26" height="6" aria-hidden="true"><path d="M0 3h26" stroke="#9aa0a6" stroke-width="3" stroke-dasharray="5 4"/></svg>OpenStreetMap, not driven yet</span><span><svg width="26" height="6" aria-hidden="true"><path d="M0 3h26" stroke="#1a73e8" stroke-width="4" stroke-dasharray="7 4"/></svg>Route on the old map, unconfirmed</span></div>
-      <label class="tog"><span>Show roads on satellite and the site photo</span><input type="checkbox" id="tRoads" checked></label>
-      <label class="tog"><span>Record roads while driving<br><small style="color:var(--sub)">Stays on this phone. Keep the app open while you drive.</small></span><input type="checkbox" id="tRec" checked></label>
-      <button class="btn wide warn" id="recClr">Clear recorded drives</button>
-      <button class="btn wide" id="roadRep">Copy road report (for Claude)</button>
-      <button class="btn wide" id="roadShare">Share road data file (for Claude)</button>
-    </details>
-  </details>
-  <details class="sec"><summary>Places (camp, gate)</summary>
-    <p style="font-size:13px;color:var(--sub);margin:2px 0">Save camp or the gate once and you get directions there and back. Saved places stay on this phone.</p>
-    <button class="btn wide" id="saveHere">Save where I am now</button>
-    <button class="btn wide" id="addLL">Add a place by coordinates</button>
-  </details>
-  <details class="sec"><summary>Speed, theme, lock</summary>
-    <div class="tog"><span>Site speed for times (km/h)<br><small style="color:var(--sub)">Highways use their own speed.</small></span><input type="number" id="speed" min="5" max="100" step="5" style="width:80px;height:44px"></div>
-    <div class="tog"><span>Theme</span><select id="theme" style="height:44px;font-size:15px"><option value="auto">Auto (dark at night)</option><option value="light">Light</option><option value="dark">Dark</option></select></div>
-    <button class="btn wide" id="alignB">Check alignment here</button>
-    <button class="btn wide" id="alignR">Reset alignment correction</button>
-    <button class="btn wide warn" id="lockB">Lock app on this phone</button>
-  </details>
-  <details class="sec"><summary>About and GPS check</summary>
-    <p class="foot" id="mapInfo" style="padding:6px 0"></p>
-    <div id="gpsDbg"></div>
-  </details>
-  <p class="foot" id="build" style="padding:8px 0 4px">Beta build 11 · 4 Dec 2026</p>
+  <h2>Map</h2>
+  <div class="seg" id="laySeg"><button data-l="auto">Auto</button><button data-l="sat">Satellite</button><button data-l="site">Site map</button><button data-l="both">Both</button></div>
+  <div id="blendRow"><div style="display:flex;justify-content:space-between;font-size:14px;color:var(--sub)"><span>Satellite</span><span>Site map</span></div><input type="range" id="blend" min="0" max="100" value="60"></div>
+  <p id="satNote" style="font-size:13px;color:var(--sub)">Auto: sharp satellite when you have signal, the site map when you don't. The site map is a phone photo, so it gets blurry when zoomed in.</p>
+  <div class="tog"><span>Assembly areas</span><input type="checkbox" id="tEaa" checked></div>
+  <div class="tog"><span>Muster points</span><input type="checkbox" id="tMp" checked></div>
+  <div class="tog"><span>Pad labels on satellite</span><input type="checkbox" id="tLbl" checked></div>
+  <div class="tog"><span>My saved spots</span><input type="checkbox" id="tSaved" checked></div>
+  <h2 style="margin-top:18px">Settings</h2>
+  <div class="tog"><span>Driving speed for ETA (km/h)</span><input type="number" id="speed" min="5" max="100" step="5" style="width:90px;height:44px"></div>
+  <div class="tog"><span>Theme</span><select id="theme" style="height:44px;font-size:16px"><option value="auto">Auto (dark at night)</option><option value="light">Light</option><option value="dark">Dark</option></select></div>
+  <button class="btn wide" id="alignB">Check alignment here</button>
+  <button class="btn wide" id="alignR">Reset alignment correction</button>
+  <button class="btn wide warn" id="lockB">Lock app on this phone</button>
+  <p class="foot" id="mapInfo" style="padding:10px 0"></p>
+  <div id="gpsDbg"></div>
+  <button class="btn pri wide" id="layX">Done</button>
 </div></div>
 
 <div id="disc" class="ov hide"><div class="box">
@@ -303,12 +205,12 @@ input[type=range]{width:100%;height:40px}
 
 <div id="prompt" class="ov hide"><div class="box">
   <h2 id="pT"></h2><p id="pM"></p>
-  <input type="text" id="pIn" class="hide" maxlength="60">
+  <input type="text" id="pIn" class="hide" maxlength="40">
   <div class="cbtns" style="padding:10px 0"><button class="btn pri" id="pOk">OK</button><button class="btn" id="pNo">Cancel</button></div>
 </div></div>
 
 <div id="lock"><div class="in">
-  <h1>SAGD Maps <span style="font-size:18px;opacity:.8">beta</span></h1>
+  <h1>SAGD Maps <span style="font-size:16px;opacity:.8">old version</span></h1>
   <div style="opacity:.9">Enter your passcode to unlock the map on this phone. You only need to do this once.</div>
   <form id="lockF" autocomplete="off"><input id="pass" type="text" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="passcode words" enterkeyhint="go"><div class="err" id="lockE"></div><button type="submit" id="lockGo">Unlock</button></form>
 </div></div>
